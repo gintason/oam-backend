@@ -74,6 +74,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     # Hashed transaction PIN (Django password hashers). Empty = not yet set.
     # Used to authorize money-out actions (bank withdrawals/transfers).
     transaction_pin = models.CharField(max_length=128, blank=True, default="")
+    pin_set_at = models.DateTimeField(null=True, blank=True)   # security: passwordless PIN cool-down
 
     date_joined = models.DateTimeField(default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -115,7 +116,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     def set_transaction_pin(self, raw_pin: str):
         """Hash and store a transaction PIN (does not save)."""
         from django.contrib.auth.hashers import make_password
+        from django.utils import timezone
         self.transaction_pin = make_password(str(raw_pin))
+        self.pin_set_at = timezone.now()
 
     def check_transaction_pin(self, raw_pin: str) -> bool:
         """Verify a raw PIN against the stored hash.

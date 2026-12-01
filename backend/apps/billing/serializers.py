@@ -19,7 +19,7 @@ class PurchaseSerializer(serializers.Serializer):
     category = serializers.ChoiceField(choices=Biller.Category.choices)
     code = serializers.CharField(max_length=40)          # biller code, e.g. "MTN"
     recipient = serializers.CharField(max_length=64)
-    amount = serializers.DecimalField(max_digits=20, decimal_places=4, required=False)
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, required=False)
     currency = serializers.CharField(max_length=3, default="NGN")
     country = serializers.CharField(max_length=2, default="NG")
     plan_code = serializers.CharField(max_length=64, required=False, allow_blank=True)

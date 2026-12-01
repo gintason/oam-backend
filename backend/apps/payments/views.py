@@ -11,12 +11,16 @@ from integrations.base.dto import TxnStatus
 from .models import ServiceTransaction
 from .serializers import FundInitSerializer, ServiceTransactionSerializer
 from .services import FundingService, WebhookService
+from apps.common.idempotency import idempotent
+from apps.common.throttles import LookupThrottle, MoneyThrottle
 
 
 class FundInitView(APIView):
     """POST: start funding. Returns the authorization URL to pay at."""
     permission_classes = [IsAuthenticated, IsVerified]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent
     def post(self, request):
         serializer = FundInitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -61,18 +65,15 @@ class PaystackWebhookView(APIView):
                 from apps.payouts.services import WithdrawalService
                 tdata = event.raw_payload.get("data", {}) or {}
                 if tdata.get("reference"):
-                    WithdrawalService.apply_transfer_status(
-                        tdata["reference"], event.event_type.split(".", 1)[1], raw=event.raw_payload)
+                    # Re-check with the gateway; the body's status is never trusted.
+                    WithdrawalService.on_transfer_webhook(tdata["reference"])
             except Exception:
                 import logging
                 logging.getLogger(__name__).exception("transfer webhook handling failed")
         if should_process:
             data = event.raw_payload.get("data", {}) or {}
-            st = data.get("status")
-            verified = (TxnStatus.SUCCESS if st == "success"
-                        else TxnStatus.FAILED if st in ("failed", "abandoned", "reversed")
-                        else None)
-            FundingService.settle(data.get("reference", ""), verified_status=verified, raw=data)
+            # Never trust the webhook body: settle() re-verifies with Paystack.
+            FundingService.settle(data.get("reference", ""))
             try:  # [oam-deliveries] delivery card payments
                 from apps.deliveries.services import PaymentService as _DlvPay
                 _DlvPay.confirm_by_reference(data.get("reference", ""))
@@ -110,21 +111,17 @@ class FlutterwaveWebhookView(APIView):
             try:
                 from apps.payouts.services import WithdrawalService
                 tdata = event.raw_payload.get("data", {}) or {}
-                tst = str(tdata.get("status") or "").lower()
-                tst = {"successful": "success", "failed": "failed"}.get(tst, "pending")
                 if tdata.get("reference"):
-                    WithdrawalService.apply_transfer_status(tdata["reference"], tst, raw=event.raw_payload)
+                    # Re-check with Flutterwave; the body's status is never trusted.
+                    WithdrawalService.on_transfer_webhook(tdata["reference"])
             except Exception:
                 import logging
                 logging.getLogger(__name__).exception("flutterwave transfer webhook handling failed")
         if should_process:
             data = event.raw_payload.get("data", {}) or {}
-            st = str(data.get("status", "")).lower()
             ref = data.get("tx_ref") or data.get("reference") or ""
-            verified = (TxnStatus.SUCCESS if st == "successful"
-                        else TxnStatus.FAILED if st in ("failed", "cancelled")
-                        else None)
-            FundingService.settle(ref, verified_status=verified, raw=data)
+            # Never trust the webhook body: settle() re-verifies with Flutterwave.
+            FundingService.settle(ref)
             try:  # [oam-deliveries] delivery card payments
                 from apps.deliveries.services import PaymentService as _DlvPay
                 _DlvPay.confirm_by_reference(ref)

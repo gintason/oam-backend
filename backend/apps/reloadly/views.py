@@ -10,6 +10,8 @@ from .models import AirtimeTopup
 from .serializers import AirtimeTopupSerializer, BuySerializer, QuoteSerializer
 from .services import ReloadlyClient, ReloadlyError
 from .topup import AirtimeTopupService
+from apps.common.idempotency import idempotent
+from apps.common.throttles import LookupThrottle, MoneyThrottle
 
 
 COUNTRIES_TTL = 12 * 60 * 60
@@ -87,7 +89,9 @@ class QuoteView(APIView):
 
 class BuyView(APIView):
     permission_classes = [IsVerified]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent
     def post(self, request):
         s = BuySerializer(data=request.data)
         s.is_valid(raise_exception=True)

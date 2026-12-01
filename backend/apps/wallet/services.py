@@ -135,6 +135,10 @@ class WalletService:
             if existing:
                 return existing
         locked = Wallet.objects.select_for_update().select_related("account").get(pk=wallet.pk)
+        if idempotency_key:
+            existing = JournalEntry.objects.filter(idempotency_key=idempotency_key).first()
+            if existing:                       # a concurrent twin finished first
+                return existing
         source = WalletService.system_account(source_code, locked.currency, LedgerAccount.Type.ASSET)
         journal = WalletService.post(
             currency=locked.currency, description=description,
@@ -157,6 +161,10 @@ class WalletService:
             if existing:
                 return existing
         locked = Wallet.objects.select_for_update().select_related("account").get(pk=wallet.pk)
+        if idempotency_key:
+            existing = JournalEntry.objects.filter(idempotency_key=idempotency_key).first()
+            if existing:                       # a concurrent twin finished first
+                return existing
         if not allow_overdraft and (locked.cached_balance - amount) < 0:
             raise InsufficientFunds(
                 f"Balance {locked.cached_balance} {locked.currency} is insufficient for {amount}."
@@ -185,6 +193,10 @@ class WalletService:
         if existing:
             return existing
         locked = Wallet.objects.select_for_update().select_related("account").get(pk=wallet.pk)
+        if key:
+            existing = JournalEntry.objects.filter(idempotency_key=key).first()
+            if existing:                       # a concurrent twin finished first
+                return existing
         if (locked.cached_balance - amount) < 0:
             raise InsufficientFunds(
                 f"Balance {locked.cached_balance} {locked.currency} is insufficient for {amount}."
@@ -305,6 +317,10 @@ class WalletService:
         if existing:
             return existing
         locked = Wallet.objects.select_for_update().select_related("account").get(pk=wallet.pk)
+        if key:
+            existing = JournalEntry.objects.filter(idempotency_key=key).first()
+            if existing:                       # a concurrent twin finished first
+                return existing
         suspense = WalletService.system_account(HOLD_ACCOUNT, locked.currency, LedgerAccount.Type.SUSPENSE)
         journal = WalletService.post(
             currency=locked.currency, description=description,

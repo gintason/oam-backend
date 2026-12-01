@@ -87,6 +87,7 @@ class BillingService:
             # currency's wallet would let 1 unit of anything buy ₦1.
             raise BillingError("Bills can only be paid in naira (NGN).")
         biller = BillingService._resolve_biller(country, category, code)
+        BillingService._validate_request(user, category, recipient, amount)
         BillingService._check_velocity(user, amount)
         wallet = WalletService.get_or_create_wallet(user, currency)
         with transaction.atomic():
@@ -105,6 +106,33 @@ class BillingService:
             order.status = BillOrder.Status.PROCESSING
             order.save(update_fields=["status", "updated_at"])
         return order
+
+    @staticmethod
+    def _validate_request(user, category, recipient, amount):
+        """Sanity checks every bill purchase passes before money is held."""
+        import re
+        from datetime import timedelta
+        from django.conf import settings as dj
+        from django.utils import timezone
+        if not amount.is_finite() or amount <= 0:
+            raise BillingError("Enter a valid amount.")
+        cap = Decimal(str(getattr(dj, "BILL_MAX_AMOUNT", 500000) or 0))
+        if cap > 0 and amount > cap:
+            raise BillingError(f"The most you can pay at once is ₦{cap:,.0f}.")
+        if category in ("airtime", "electricity", "betting") and amount != amount.to_integral_value():
+            # VTU.ng takes whole naira; kobo would be silently dropped.
+            raise BillingError("Enter a whole naira amount (no kobo).")
+        if category in ("airtime", "data"):
+            digits = re.sub(r"\D", "", str(recipient or ""))
+            if not re.fullmatch(r"(0\d{10}|234\d{10})", digits):
+                raise BillingError("Enter a valid 11-digit Nigerian phone number.")
+        window = int(getattr(dj, "BILL_DUPLICATE_WINDOW_SECONDS", 30) or 0)
+        if window and BillOrder.objects.filter(
+                user=user, category=category, recipient=recipient, amount=amount,
+                created_at__gte=timezone.now() - timedelta(seconds=window),
+        ).exclude(status__in=[BillOrder.Status.FAILED, BillOrder.Status.REVERSED]).exists():
+            raise BillingError("You just made this exact purchase. Check your transactions before "
+                               "trying again (wait a minute if you really want to buy it twice).")
 
     @staticmethod
     def _check_velocity(user, amount=Decimal("0")):

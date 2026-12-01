@@ -25,7 +25,7 @@ class AddBankSerializer(serializers.Serializer):
 
 class WithdrawSerializer(serializers.Serializer):
     bank_account_id = serializers.CharField()
-    amount = serializers.DecimalField(max_digits=20, decimal_places=4)
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2)
     currency = serializers.CharField(max_length=3, default="NGN")
     pin = serializers.CharField(max_length=6, write_only=True)
 

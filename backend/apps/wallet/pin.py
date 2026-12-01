@@ -54,7 +54,7 @@ class TransactionPinView(APIView):
                                 status=status.HTTP_400_BAD_REQUEST)
 
         user.set_transaction_pin(pin)
-        user.save(update_fields=["transaction_pin", "updated_at"])
+        user.save(update_fields=["transaction_pin", "pin_set_at", "updated_at"])
         return Response({"has_pin": True})
 
 

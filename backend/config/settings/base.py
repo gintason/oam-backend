@@ -530,6 +530,9 @@ REST_FRAMEWORK = {
         "auth_reset_account": "5/hour",
         "auth_register": "20/hour",
         "auth_social": "30/min",
+        # Per user: purchases / transfers / withdrawals / funding, and lookups.
+        "money": env("THROTTLE_MONEY", default="20/min"),
+        "lookup": env("THROTTLE_LOOKUP", default="30/min"),
     },
 }
 
@@ -569,6 +572,23 @@ DELIVERIES_CRON_SECRET = env("DELIVERIES_CRON_SECRET", default="")
 # Anti-abuse: most bill purchases one (non-staff) account may make. 0 = no limit.
 BILL_MAX_ORDERS_PER_HOUR = env.int("BILL_MAX_ORDERS_PER_HOUR", default=10)
 BILL_MAX_ORDERS_PER_DAY = env.int("BILL_MAX_ORDERS_PER_DAY", default=30)
+# Same purchase (user + service + recipient + amount) twice within this many
+# seconds is refused as an accidental double tap / replay. 0 = off.
+BILL_DUPLICATE_WINDOW_SECONDS = env.int("BILL_DUPLICATE_WINDOW_SECONDS", default=30)
+# Largest single bill payment (naira).
+BILL_MAX_AMOUNT = env.int("BILL_MAX_AMOUNT", default=500000)
+# Withdrawals and wallet-to-wallet transfers: per-user daily caps (naira, 0 = off).
+# New accounts (first NEW_ACCOUNT_DAYS days) get the lower cap - this is the main
+# defence against stolen-card cash-out (fund with a stolen card, withdraw to a bank).
+WITHDRAW_DAILY_LIMIT = env.int("WITHDRAW_DAILY_LIMIT", default=1000000)
+TRANSFER_DAILY_LIMIT = env.int("TRANSFER_DAILY_LIMIT", default=1000000)
+NEW_ACCOUNT_DAYS = env.int("NEW_ACCOUNT_DAYS", default=3)
+NEW_ACCOUNT_WITHDRAW_DAILY_LIMIT = env.int("NEW_ACCOUNT_WITHDRAW_DAILY_LIMIT", default=20000)
+NEW_ACCOUNT_TRANSFER_DAILY_LIMIT = env.int("NEW_ACCOUNT_TRANSFER_DAILY_LIMIT", default=20000)
+# Accounts without a password (Google / Apple sign-in) set their first PIN with no
+# extra proof, so a hijacked session could set one: hold withdrawals and transfers
+# for this many hours after such a PIN is created. 0 = off.
+PASSWORDLESS_PIN_COOLDOWN_HOURS = env.int("PASSWORDLESS_PIN_COOLDOWN_HOURS", default=12)
 # Ask for the transaction PIN on wallet bill payments. False = check it when the
 # app sends one (rollout); set True once every app version sends the PIN.
 BILL_PIN_REQUIRED = env.bool("BILL_PIN_REQUIRED", default=False)

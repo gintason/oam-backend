@@ -45,11 +45,11 @@ class AdapterTests(TestCase):
 
     def test_airtime_maps_9mobile_and_sends_idempotency_key(self):
         self.req.return_value = resp(201, txn())
-        r = self.a.purchase(SimpleNamespace(service="airtime", operator="9MOBILE", recipient="0809",
+        r = self.a.purchase(SimpleNamespace(service="airtime", operator="9MOBILE", recipient="08091234567",
                                             amount=Decimal("100"), plan_code="", request_id="BILL-OURREF"))
         method, url, kw = self.call()
         self.assertEqual((method, url), ("POST", "https://api.vtu.ng/v1/bills/airtime"))
-        self.assertEqual(kw["json"], {"phone": "0809", "network": "t2mobile", "amount": 100})
+        self.assertEqual(kw["json"], {"phone": "08091234567", "network": "t2mobile", "amount": 100})
         self.assertEqual(kw["headers"]["Idempotency-Key"], "BILL-OURREF")
         self.assertEqual(kw["headers"]["Authorization"], "Bearer vtu_sk_test_dummy")
         self.assertEqual((r.status, r.provider_reference), (TxnStatus.PENDING, "BILL202611100001"))
@@ -165,7 +165,7 @@ class BillingFlowV1Tests(TestCase):
         self.req.return_value = resp(201, txn("refunded"))
         before = self.balance()
         o = BillingService.purchase(user=self.user, country="NG", category="airtime", code="MTN",
-                                    recipient="0803", amount="100")
+                                    recipient="08031234567", amount="100")
         self.assertEqual(o.status, BillOrder.Status.FAILED)
         self.assertEqual(self.balance(), before)
 
@@ -203,7 +203,7 @@ class QuickConfirmTests(TestCase):
                                 resp(200, {"data": txn("processing", ref="BQ1")["transaction"]}),
                                 resp(200, {"data": txn("completed", ref="BQ1")["transaction"]})]
         o = BillingService.purchase(user=self.user, country="NG", category="airtime", code="MTN",
-                                    recipient="0803", amount="200")
+                                    recipient="08031234567", amount="200")
         self.assertEqual(o.status, BillOrder.Status.SUCCESS)
         self.assertEqual(self.sleep.call_count, 2)
 
@@ -211,7 +211,7 @@ class QuickConfirmTests(TestCase):
         self.req.side_effect = [resp(201, txn("processing", ref="BQ2"))] + \
             [resp(200, {"data": txn("processing", ref="BQ2")["transaction"]})] * 20
         o = BillingService.purchase(user=self.user, country="NG", category="airtime", code="MTN",
-                                    recipient="0803", amount="200")
+                                    recipient="08031234567", amount="200")
         self.assertEqual(o.status, BillOrder.Status.PROCESSING)
         self.assertLessEqual(self.sleep.call_count, 6)
 
@@ -234,7 +234,7 @@ class AutoRefundUnreachedTests(TestCase):
 
     def make(self, provider_reference="", age_old=True):
         o = BillingService.create_and_hold(user=self.user, country="NG", category="airtime", code="MTN",
-                                           recipient="0803", amount="200")
+                                           recipient="08031234567", amount="200")
         BillOrder.objects.filter(pk=o.pk).update(provider_reference=provider_reference,
                                                  **({"created_at": self.old} if age_old else {}))
         return BillOrder.objects.get(pk=o.pk)

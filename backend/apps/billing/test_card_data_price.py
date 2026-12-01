@@ -80,14 +80,14 @@ class GuardTests(TestCase):
         with override_settings(BILL_MAX_ORDERS_PER_HOUR=2, BILL_MAX_ORDERS_PER_DAY=0):
             for _ in range(2):
                 BillingService.create_and_hold(user=self.user, country="NG", category="airtime",
-                                               code="MTN", recipient="0803", amount=Decimal("100"))
+                                               code="MTN", recipient="08031234567", amount=Decimal("100"))
             with self.assertRaises(BillingError):
                 BillingService.create_and_hold(user=self.user, country="NG", category="airtime",
-                                               code="MTN", recipient="0803", amount=Decimal("100"))
+                                               code="MTN", recipient="08031234567", amount=Decimal("100"))
 
     def test_sold_below_cost_freezes_buyer(self):
         o = BillingService.create_and_hold(user=self.user, country="NG", category="airtime",
-                                           code="MTN", recipient="0803", amount=Decimal("100"))
+                                           code="MTN", recipient="08031234567", amount=Decimal("100"))
         with self.captureOnCommitCallbacks(execute=True):
             BillingService._apply(o, TxnStatus.SUCCESS, {"data": {"amount_charged": "5820"}})
         self.user.refresh_from_db()
@@ -95,7 +95,7 @@ class GuardTests(TestCase):
 
     def test_normal_sale_does_not_freeze(self):
         o = BillingService.create_and_hold(user=self.user, country="NG", category="airtime",
-                                           code="MTN", recipient="0803", amount=Decimal("100"))
+                                           code="MTN", recipient="08031234567", amount=Decimal("100"))
         with self.captureOnCommitCallbacks(execute=True):
             BillingService._apply(o, TxnStatus.SUCCESS, {"data": {"amount_charged": "97"}})
         self.user.refresh_from_db()

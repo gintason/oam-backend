@@ -232,7 +232,9 @@ class WithdrawalQueueTests(TestCase):
 
     def test_payments_webhook_forwards_transfer_events(self):
         o = self._processing(0, "1000", "TRF_hook")
+        self.ps.remote = {"TRF_hook": "success"}       # the gateway confirms when asked
         gw = mock.Mock(); gw.verify_webhook.return_value = True
+        gw.fetch_transfer_status.return_value = "success"
         body = {"event": "transfer.success", "data": {"reference": o.reference, "status": "success"}}
         with mock.patch("apps.payments.services.ProviderFactory.get", return_value=gw):
             r = APIClient().post("/api/v1/payments/webhook/paystack/", body, format="json")

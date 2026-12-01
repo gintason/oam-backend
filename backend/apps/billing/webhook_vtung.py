@@ -78,6 +78,12 @@ class VtuNgWebhookView(APIView):
         # v1 webhooks only trigger a requery (nothing is read from them), so an
         # unconfirmed signature scheme can't be abused; legacy ones still must verify.
         if getattr(provider, "v1", None):
+            has_secret = bool(str((getattr(provider, "config", None) or {}).get("webhook_secret") or "").strip())
+            if not signed_ok and has_secret:
+                # A signing secret is configured, so genuine VTU.ng calls are signed:
+                # refuse the rest (stops strangers making us hammer VTU.ng with requeries).
+                logger.warning("vtung webhook: bad/missing signature from %s", request.META.get("REMOTE_ADDR"))
+                return Response({"detail": "Invalid signature."}, status=http.HTTP_403_FORBIDDEN)
             if not signed_ok:
                 logger.info("vtung webhook: v1 signature not verified; requery only")
         elif verify and not signed_ok:
