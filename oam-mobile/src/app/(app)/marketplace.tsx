@@ -12,6 +12,7 @@ import { naira, money } from "@/shared/lib/format";
 import { useAuthStore } from "@/features/auth";
 import { marketplaceApi } from "@/features/marketplace/api/marketplace-api";
 import { categoryLabel, type ListingListItem } from "@/entities/marketplace";
+import { hiddenOnIos } from "@/shared/lib/store-policy";
 
 export default function Marketplace() {
   const router = useRouter();
@@ -77,6 +78,7 @@ export default function Marketplace() {
         </Pressable>
 
         {/* Seller plans — bold call-to-action so it reads as a tappable button */}
+        {hiddenOnIos("upgrade") ? null : (
         <Pressable onPress={() => router.push("/upgrade")} style={{ marginTop: 12, borderRadius: 16, backgroundColor: colors.brand.green, padding: 16, flexDirection: "row", alignItems: "center", gap: 14 }}>
           <View style={{ height: 42, width: 42, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.18)" }}>
             <Crown size={20} strokeWidth={1.75} color="#FFFFFF" />
@@ -87,6 +89,7 @@ export default function Marketplace() {
           </View>
           <ChevronRight size={20} color="#FFFFFF" />
         </Pressable>
+        )}
 
         {/* Categories */}
         {cats.length > 0 ? (

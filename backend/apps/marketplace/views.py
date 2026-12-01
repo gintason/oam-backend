@@ -1,4 +1,6 @@
-"""Marketplace endpoints. Browse is open to authenticated users; posting needs verification."""
+"""Marketplace endpoints. Anyone (even signed out) can browse listings and
+categories (App Store guideline 5.1.1(v)); liking, commenting, posting and
+messaging need an account; posting needs verification."""
 from datetime import timedelta
 
 from django.utils import timezone
@@ -7,7 +9,8 @@ from rest_framework import status
 from rest_framework.generics import ListAPIView
 import json
 
-from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated, IsAuthenticatedOrReadOnly
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -25,8 +28,14 @@ from .serializers import (
 from .services import MarketplaceError, MarketplaceService
 
 
+class GuestBrowseThrottle(AnonRateThrottle):
+    """Signed-out browsing: generous for people, too slow for scrapers."""
+    scope = "guest_browse"
+
+
 class CategoryListView(ListAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    throttle_classes = [GuestBrowseThrottle]
     serializer_class = CategorySerializer
 
     def get_queryset(self):
@@ -35,7 +44,8 @@ class CategoryListView(ListAPIView):
 
 class ListingListView(ListAPIView):
     """GET /listings/ with filters: category, q, min_price, max_price, location, condition."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    throttle_classes = [GuestBrowseThrottle]
     serializer_class = ListingListSerializer
 
     def get_queryset(self):
@@ -96,7 +106,8 @@ class ListingCreateView(APIView):
 
 
 class ListingDetailView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    throttle_classes = [GuestBrowseThrottle]
 
     def get(self, request, listing_id):
         listing = (Listing.objects.select_related("category", "seller")
@@ -304,7 +315,8 @@ class ListingLikeToggleView(APIView):
 
 class ListingCommentsView(APIView):
     """GET list comments / POST add a comment on a listing."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    throttle_classes = [GuestBrowseThrottle]
 
     def get(self, request, listing_id):
         listing = Listing.objects.filter(id=listing_id).first()

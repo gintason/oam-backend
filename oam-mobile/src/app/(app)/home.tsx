@@ -16,6 +16,7 @@ import { colors } from "@/shared/theme";
 import { useAuthStore } from "@/features/auth";
 import { useWallets, useTransactions, pickHeadline, BalanceCard, TransactionRow } from "@/features/wallet";
 import { AssistantLauncher } from "@/features/assistant";
+import { hiddenOnIos } from "@/shared/lib/store-policy";
 
 function greetingKey(): string {
   const h = new Date().getHours();
@@ -229,7 +230,10 @@ export default function Home() {
           <BalanceCard balance={headline?.balance} currency={headline?.currency} loading={wallets.isLoading} />
         </Reveal>
 
-        {withTrade(GROUPS, trade).map((group, gi) => (
+        {withTrade(GROUPS, trade)
+          .map((g) => ({ ...g, items: g.items.filter((it) => !hiddenOnIos(it.id)) }))   // App Store 3.1.1
+          .filter((g) => g.items.length > 0)
+          .map((group, gi) => (
           <View key={group.gkey} style={{ marginTop: 22 }}>
             <Reveal delay={SECTION_START + gi * SECTION_STEP} from="left" distance={16}>
               <Text variant="title" style={{ marginBottom: 12 }}>

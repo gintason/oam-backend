@@ -533,6 +533,8 @@ REST_FRAMEWORK = {
         # Per user: purchases / transfers / withdrawals / funding, and lookups.
         "money": env("THROTTLE_MONEY", default="20/min"),
         "lookup": env("THROTTLE_LOOKUP", default="30/min"),
+        # Signed-out marketplace browsing, per IP.
+        "guest_browse": env("THROTTLE_GUEST_BROWSE", default="120/min"),
     },
 }
 

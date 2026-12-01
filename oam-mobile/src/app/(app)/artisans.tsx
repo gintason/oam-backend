@@ -6,6 +6,7 @@ import { ArrowLeft, Wrench, Search, ChevronRight, BadgeCheck, ShieldCheck, Rocke
 import { Screen, Text } from "@/shared/ui";
 import { colors } from "@/shared/theme";
 import { homeServicesApi } from "@/features/artisans/api/homeservices-api";
+import { hiddenOnIos } from "@/shared/lib/store-policy";
 
 export default function Artisans() {
   const router = useRouter();
@@ -77,7 +78,7 @@ export default function Artisans() {
           </Pressable>
         ) : null}
 
-        {isArtisan ? (
+        {isArtisan && !hiddenOnIos("boost") ? (
           <Pressable onPress={() => router.push("/boost")} style={{ marginTop: 12, borderRadius: 18, backgroundColor: colors.brand.green, padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }}>
             <View style={{ height: 46, width: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.18)" }}>
               <Rocket size={22} strokeWidth={1.75} color="#FFFFFF" />

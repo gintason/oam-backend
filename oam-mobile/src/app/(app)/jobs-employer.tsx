@@ -12,6 +12,7 @@ import { ApplicationsChart, FunnelChart } from "@/features/jobs/ui/Charts";
 import { UpgradeSheet } from "@/features/jobs/ui/UpgradeSheet";
 import { useTranslation } from "react-i18next";
 import { planLabel } from "@/features/jobs/i18n";
+import { IS_IOS } from "@/shared/lib/store-policy";
 
 /** Hiring overview: plan usage, analytics, and every listing with its actions. */
 export default function EmployerDashboard() {
@@ -154,8 +155,11 @@ function JobRow({ job, onError, onBoost }: { job: JobOwned; onError: (e: unknown
     ...(["active", "expired", "closed"].includes(job.status) ? [{ label: job.status === "active" ? t("jobs.employer.extend") : t("jobs.employer.renew"), run: () => act.mutate("renew") }] : []),
     ...(job.status === "active" ? [
       { label: job.is_featured ? t("jobs.employer.unfeature") : t("jobs.employer.feature"), run: () => feature.mutate(!job.is_featured) },
-      { label: t("jobs.employer.boost7DaysFlutterwave"), run: () => onBoost(7) },
-      { label: t("jobs.employer.boost30DaysFlutterwave"), run: () => onBoost(30) },
+      // Paid boosts aren't offered in the iPhone app (App Store 3.1.1).
+      ...(IS_IOS ? [] : [
+        { label: t("jobs.employer.boost7DaysFlutterwave"), run: () => onBoost(7) },
+        { label: t("jobs.employer.boost30DaysFlutterwave"), run: () => onBoost(30) },
+      ]),
     ] : []),
     ...(["active", "paused"].includes(job.status) ? [{ label: t("jobs.employer.close"), destructive: true, run: () => act.mutate("close") }] : []),
     ...(["draft", "expired", "closed"].includes(job.status) ? [{ label: t("jobs.employer.delete"), destructive: true, run: () => remove.mutate() }] : []),

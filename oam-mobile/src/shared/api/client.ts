@@ -71,6 +71,14 @@ api.interceptors.response.use(
       url.includes("/auth/login/") ||
       url.includes("/auth/register/");
 
+    // A signed-out visitor (no token sent) hit an account-only action: ask them
+    // to sign in instead of treating it as an expired session.
+    const sentToken = Boolean((original?.headers as Record<string, unknown> | undefined)?.Authorization);
+    if (status === 401 && original && !sentToken && !isAuthCall && !(await tokenVault.getRefresh())) {
+      sessionEvents.emitSignInNeeded();
+      return Promise.reject(error);
+    }
+
     if (status === 401 && original && !original._retried && !isAuthCall) {
       original._retried = true;
 

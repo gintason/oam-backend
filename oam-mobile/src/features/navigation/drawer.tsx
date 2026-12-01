@@ -14,6 +14,7 @@ import { Text } from "@/shared/ui";
 import { Reveal, SpringPressable } from "@/shared/ui/motion";
 import { colors, fonts } from "@/shared/theme";
 import { useAuthStore } from "@/features/auth";
+import { hiddenOnIos } from "@/shared/lib/store-policy";
 
 // Logo lives at the project root, exactly like AuthScaffold's require.
 const logo = require("../../../assets/images/logo.png");
@@ -188,7 +189,7 @@ function DrawerPanel({ onClose }: { onClose: () => void }) {
         <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.12)", marginTop: 20, marginBottom: 6 }} />
 
         {/* Nav links: [green icon]  Label  › */}
-        {links.map((l, i) => (
+        {links.filter((l) => !hiddenOnIos(l.key)).map((l, i) => (
           <Reveal key={l.key} delay={rowDelay(i)} from="left" distance={28}>
             <SpringPressable
               onPress={l.onPress}

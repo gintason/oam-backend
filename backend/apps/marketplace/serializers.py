@@ -90,14 +90,12 @@ class ListingDetailSerializer(_SocialFieldsMixin, serializers.ModelSerializer):
     def get_seller_name(self, obj):
         """Display the seller's real name, falling back gracefully.
 
-        full name (first + last) -> email/phone identifier -> id. We never
-        expose the raw email when a proper name is available.
+        full name (first + last) -> "O.A.M seller". Listings are public (guests
+        can browse), so a seller's email or phone number is never shown.
         """
         seller = obj.seller
         full_name = (seller.get_full_name() or "").strip() if seller else ""
-        if full_name:
-            return full_name
-        return getattr(seller, "identifier", None) or str(obj.seller_id)
+        return full_name or "O.A.M seller"
 
 
 class CategoryRefField(serializers.PrimaryKeyRelatedField):
@@ -176,4 +174,4 @@ class ListingCommentSerializer(serializers.ModelSerializer):
     def get_user_name(self, obj):
         u = obj.user
         full = (u.get_full_name() or "").strip() if u else ""
-        return full or getattr(u, "identifier", None) or "OAM User"
+        return full or "OAM User"          # never an email/phone: comments are public

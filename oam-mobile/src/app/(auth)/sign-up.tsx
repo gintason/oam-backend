@@ -4,6 +4,7 @@ import { Link, useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 import { AuthScaffold } from "@/features/auth/ui/AuthScaffold";
 import { SocialAuthButtons } from "@/features/auth/ui/SocialAuthButtons";
+import { GuestBrowseLink } from "@/features/auth/ui/GuestBrowseLink";
 import { PhoneInput } from "@/features/auth/ui/PhoneInput";
 import { COUNTRIES } from "@/features/auth/ui/countries";
 import { authApi, useAuthStore } from "@/features/auth";
@@ -113,6 +114,7 @@ export default function SignUp() {
           <Text variant="label" color="green">{t("auth.signUp.altLabel")}</Text>
         </Link>
       </View>
+      <GuestBrowseLink />
     </AuthScaffold>
   );
 }

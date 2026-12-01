@@ -15,6 +15,7 @@ import {
   STATUS_LABEL, JOB_STATUS_LABEL, type ApplicationStatus, type JobStatus,
 } from "../api";
 import { useTranslation } from "react-i18next";
+import { hiddenOnIos } from "@/shared/lib/store-policy";
 
 /* ------------------------------------------------------------------ */
 /* Screen scaffold                                                     */
@@ -36,7 +37,7 @@ export const EMPLOYER_SECTIONS: Section[] = [
   { href: "/jobs-candidates", label: "jobs.nav.candidates" },
   { href: "/jobs-messages", label: "jobs.nav.messages" },
   { href: "/jobs-plans", label: "jobs.nav.plans" },
-];
+].filter((s) => !hiddenOnIos(s.href.slice(1)));   // App Store 3.1.1
 
 /** "← Back to Dashboard" — on every jobs screen, always to the home tab. */
 export function BackToDashboard() {
