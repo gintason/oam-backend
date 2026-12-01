@@ -82,6 +82,10 @@ class BillingService:
     def create_and_hold(*, user, country, category, code, recipient, amount,
                         currency="NGN", plan_code="", expected_cost=None) -> BillOrder:
         amount = Decimal(str(amount))
+        if str(currency or "").upper() != "NGN":
+            # Every VTU.ng service is priced in naira; paying from another
+            # currency's wallet would let 1 unit of anything buy ₦1.
+            raise BillingError("Bills can only be paid in naira (NGN).")
         biller = BillingService._resolve_biller(country, category, code)
         BillingService._check_velocity(user)
         wallet = WalletService.get_or_create_wallet(user, currency)
@@ -603,13 +607,14 @@ class BillingService:
         order.save(update_fields=["metadata", "updated_at"])
         return BillingService.execute(order)
 
-    # Categories whose price comes from the provider's catalog. The generic
-    # purchase() takes a client amount, so it must never be used for these.
-    CATALOG_PRICED = ("data", "cable", "education", "epin")
+    # The generic purchase() takes the customer's amount as the price, so it is
+    # only for airtime (where the amount IS the product). Everything else has
+    # its own method that prices or verifies on the server.
+    GENERIC_OK = ("airtime",)
 
     @staticmethod
     def purchase(**kwargs) -> BillOrder:
-        if kwargs.get("category") in BillingService.CATALOG_PRICED:
+        if kwargs.get("category") not in BillingService.GENERIC_OK:
             raise BillingError("This service can't be bought with a custom amount.")
         return BillingService.execute(BillingService.create_and_hold(**kwargs))
 

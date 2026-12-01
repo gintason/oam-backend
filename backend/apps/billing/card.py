@@ -94,6 +94,8 @@ class CardCheckoutService:
         """Validate the biller, then open a Paystack charge for the exact amount."""
         # Fail fast on a bad biller BEFORE taking any money.
         BillingService._resolve_biller(country, category, code)
+        if str(currency or "").upper() != "NGN":
+            raise BillingError("Bills can only be paid in naira (NGN).")
         if category in ("education", "epin"):
             raise BillingError("Please pay for this from your wallet.")
         if category == "data":

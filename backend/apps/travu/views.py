@@ -51,7 +51,8 @@ class BookView(APIView):
         s = BookSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         d = s.validated_data
-        booking = BusBookingService.create_booking(
+        try:
+          booking = BusBookingService.create_booking(
             user=request.user,
             departure_state=d["departure_state"], destination_state=d["destination_state"],
             trip_id=d["trip_id"], order_id=d["order_id"], origin_id=d["origin_id"],
@@ -61,7 +62,9 @@ class BookView(APIView):
             passengers=d["passengers"], narration=d["narration"],
             departure_terminal=d["departure_terminal"], destination_terminal=d["destination_terminal"],
             vehicle_no=d["vehicle_no"],
-        )
+          )
+        except TravuError as exc:
+            return Response({"detail": str(exc)}, status=400)
 
         if d["pay_with"] == "card":
             try:

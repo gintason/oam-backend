@@ -165,3 +165,18 @@ class RmbTests(Base):
         r = self.api.post("/api/v1/trade/rmb/quote/", {"channel": "bank", "rmb_amount": 50}, format="json")
         self.assertEqual(r.status_code, 400)
         self.assertEqual(self.balance(), Decimal("200000"))
+
+
+@override_settings(**ON)
+class SellPaysWhatVtuApprovedTests(Base):
+    def test_lower_final_payout_is_what_we_pay(self):
+        self.req.return_value = resp(201, {"data": {"reference": "GCS1", "card_name": "Amazon", "card_amount": 100,
+                                                    "card_currency": "USD", "payout_amount": {"raw": 125000}, "status": "pending"}})
+        r = self.api.post("/api/v1/trade/giftcards/sell/", {"slug": "amazon", "card_country": "US", "card_type": "ecode",
+                                                           "card_currency": "USD", "card_amount": 100,
+                                                           "additional_info": "AAAA-BBBB"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.req.return_value = resp(200, txn("completed", payout_amount={"raw": 50000}))
+        o = TradeService.refresh(TradeOrder.objects.get())
+        self.assertEqual(o.status, "success")
+        self.assertEqual(self.balance(), Decimal("249500"))          # 50000 - 1%, not 123750

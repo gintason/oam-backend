@@ -9,6 +9,13 @@ class FundInitSerializer(serializers.Serializer):
     currency = serializers.CharField(max_length=3)
     callback_url = serializers.CharField(max_length=300, required=False, allow_blank=True)
 
+    def validate_currency(self, value):
+        from apps.payments.pricing import supported_currencies
+        ccy = str(value or "").upper()
+        if ccy not in supported_currencies():
+            raise serializers.ValidationError("This currency isn't supported for wallet funding.")
+        return ccy
+
 
 class ServiceTransactionSerializer(serializers.ModelSerializer):
     class Meta:

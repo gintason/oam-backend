@@ -48,6 +48,25 @@ class BusBookingService:
         }
 
     @staticmethod
+    def server_fare(*, departure_state, destination_state, trip_date, trip_id, seats) -> Decimal:
+        trips = TravuClient().check_trips(departure_state=departure_state,
+                                          destination_state=destination_state, trip_date=trip_date)
+        trip = next((t for t in trips if str(t.get("trip_id")) == str(trip_id)), None)
+        if trip is None:
+            raise TravuError("This trip is no longer available. Please search again.")
+        fare = Decimal(str(trip.get("fare") or 0))
+        special = {str(x) for x in (trip.get("special_seats") or [])}
+        try:
+            special_fare = Decimal(str(trip.get("special_seats_fare") or 0))
+        except Exception:
+            special_fare = Decimal("0")
+        if special_fare > fare and any(str(x) in special for x in seats):
+            fare = special_fare
+        if fare <= 0:
+            raise TravuError("Could not confirm the fare for this trip.")
+        return fare
+
+    @staticmethod
     @transaction.atomic
     def create_booking(*, user, departure_state, destination_state, trip_id, order_id,
                        origin_id, destination_id, boarding_at, provider, trip_date,
@@ -55,6 +74,14 @@ class BusBookingService:
                        narration="", departure_terminal="", destination_terminal="",
                        vehicle_no="") -> BusBooking:
         seats = [x.strip() for x in str(seat_numbers).split(",") if x.strip()]
+        if not seats:
+            raise TravuError("Choose at least one seat.")
+        # Never trust the fare sent by the app: look the trip up again and use
+        # Travu's own fare (special seats use the special fare if higher).
+        amount_per_seat = BusBookingService.server_fare(
+            departure_state=departure_state, destination_state=destination_state,
+            trip_date=trip_date, trip_id=trip_id, seats=seats)
+        currency = "NGN"
         q = BusBookingService.quote(amount_per_seat, len(seats))
         booking = BusBooking.objects.create(
             user=user, reference=_ref(), status=BusBooking.Status.PENDING,

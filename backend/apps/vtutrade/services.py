@@ -316,6 +316,13 @@ class TradeService:
                     o.save(update_fields=["codes", "updated_at"])
                 return o
             if o.kind == TradeOrder.Kind.GIFTCARD_SELL:
+                # VTU.ng may approve less than its first estimate (wrong value,
+                # partly used card). Never pay more than it finally approved.
+                final = _raw_amount(txn.get("payout_amount"))
+                if final is not None and final < o.provider_amount:
+                    o.provider_amount = final
+                    o.amount = min(o.amount, _naira_down(final * (1 - _pct("GIFTCARD_SELL_MARGIN_PCT"))))
+                    o.revenue_amount = o.provider_amount - o.amount
                 WalletService.credit(o.wallet, o.amount, source_code="provider:vtu",
                                      description=f"Gift card sale {o.reference}", reference=f"{o.reference}:payout",
                                      idempotency_key=f"trade-payout:{o.reference}", metadata={"trade": str(o.id)})
