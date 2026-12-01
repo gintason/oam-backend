@@ -16,6 +16,7 @@ import { PhoneField } from "@/features/marketplace/ui/PhoneField";
 import { CONDITIONS, type ListingWrite } from "@/entities/marketplace";
 import { catLabel } from "@/shared/i18n/labels";
 import { VideoPlayer } from "@/features/media";
+import { hiddenOnIos } from "@/shared/lib/store-policy";
 
 const MAX_IMAGES = 5;
 const LISTING_CURRENCIES = [
@@ -156,9 +157,11 @@ export default function PostListing() {
           {atLimit ? (
             <View style={{ marginBottom: 14, borderRadius: 12, borderWidth: 1, borderColor: "rgba(180,83,9,0.3)", backgroundColor: "rgba(180,83,9,0.05)", padding: 12 }}>
               <Text variant="caption" color="ink">{t("marketplace.post.atLimitInline", { tier: sub.data?.active_tier, limit })}</Text>
+              {hiddenOnIos("upgrade") ? null : (
               <Pressable onPress={() => router.push("/upgrade")} style={{ marginTop: 10, alignSelf: "flex-start", height: 38, paddingHorizontal: 16, borderRadius: 10, backgroundColor: colors.brand.red, alignItems: "center", justifyContent: "center" }}>
                 <Text variant="label" color="paper">{t("marketplace.post.upgradePlan", "Upgrade plan")}</Text>
               </Pressable>
+              )}
             </View>
           ) : null}
 

@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { AuthScaffold } from "@/features/auth/ui/AuthScaffold";
 import { SocialAuthButtons } from "@/features/auth/ui/SocialAuthButtons";
+import { GuestBrowseLink } from "@/features/auth/ui/GuestBrowseLink";
 import { authApi, useAuthStore } from "@/features/auth";
 import { apiErrorMessage } from "@/shared/api";
 import { Button, Input, Text } from "@/shared/ui";
@@ -90,6 +91,7 @@ export default function SignIn() {
           {t("auth.signIn.altLabel")}
         </Text>
       </Text>
+      <GuestBrowseLink />
     </AuthScaffold>
   );
 }

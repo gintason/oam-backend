@@ -1,9 +1,12 @@
+import { useEffect } from "react";
 import { View, type ColorValue } from "react-native";
-import { Redirect, Tabs } from "expo-router";
+import { Redirect, Tabs, useRouter, useSegments } from "expo-router";
 import { Home as HomeIcon, Wallet as WalletIcon, Receipt as OrdersIcon, MessageCircle as MessagesIcon, User as UserIcon, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthStore } from "@/features/auth";
 import { colors, fonts } from "@/shared/theme";
+import { sessionEvents } from "@/shared/api";
+import { GUEST_SCREENS, hiddenOnIos } from "@/shared/lib/store-policy";
 
 const BAR_BG = "#0a0a0a";
 const INACTIVE = "rgba(255,255,255,0.55)";
@@ -39,8 +42,24 @@ function TabIcon({ Icon, color, focused }: { Icon: LucideIcon; color: ColorValue
 export default function AppLayout() {
   const insets = useSafeAreaInsets();
   const status = useAuthStore((s) => s.status);
-  if (status === "locked") return <Redirect href="/welcome-back" />;
-  if (status !== "authenticated") return <Redirect href="/sign-in" />;
+  const segments = useSegments();
+  const router = useRouter();
+  const screen = String(segments[segments.length - 1] ?? "");
+  const guest = status !== "authenticated";
+  const signInHref = status === "locked" ? "/welcome-back" : "/sign-in";
+
+  // Guest tried an account-only action (like, comment, message): go sign in.
+  useEffect(() => {
+    if (!guest) return;
+    return sessionEvents.onSignInNeeded(() => router.push(signInHref as never));
+  }, [guest, signInHref, router]);
+
+  if (status === "loading") return null;
+  // Signed-out visitors may browse the marketplace and shop (App Store 5.1.1(v));
+  // everything else needs an account.
+  if (guest && !GUEST_SCREENS.has(screen)) return <Redirect href={signInHref as never} />;
+  // Not offered in the iPhone app (App Store 3.1.1) — e.g. an old link or notification.
+  if (hiddenOnIos(screen)) return <Redirect href="/home" />;
 
   return (
     <Tabs
@@ -50,7 +69,7 @@ export default function AppLayout() {
         tabBarActiveTintColor: "#FFFFFF",
         tabBarInactiveTintColor: INACTIVE,
         tabBarBackground: () => <TabBarBackground />,
-        tabBarStyle: {
+        tabBarStyle: guest ? { display: "none" } : {
           backgroundColor: "transparent",
           borderTopWidth: 0,
           height: 64 + insets.bottom,

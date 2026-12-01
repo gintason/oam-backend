@@ -8,6 +8,7 @@ import { useJobsCheckout } from "../use-checkout";
 import { PillButton } from "./kit";
 import { useTranslation } from "react-i18next";
 import { planLabel } from "@/features/jobs/i18n";
+import { IS_IOS } from "@/shared/lib/store-policy";
 
 const SYMBOL: Record<string, string> = { NGN: "₦", USD: "$", GBP: "£", EUR: "€" };
 const REASON: Record<string, string> = {
@@ -52,6 +53,12 @@ export function UpgradeSheet({ reason, onClose }: { reason: string | null; onClo
               <Text variant="title" style={{ textAlign: "center" }}>{o.kind === "success" ? t("jobs.upgradeSheet.paymentSuccessful") : o.kind === "pending" ? t("jobs.upgradeSheet.paymentReceived") : t("jobs.upgradeSheet.paymentNotCompleted")}</Text>
               <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{o.message}</Text>
               <PillButton label={o.kind === "success" ? t("jobs.upgradeSheet.done") : t("jobs.upgradeSheet.tryAgain")} onPress={o.kind === "success" ? onClose : checkout.clear} style={{ alignSelf: "stretch", marginTop: 8 }} />
+            </View>
+          ) : IS_IOS ? (
+            // App Store 3.1.1: plans can't be bought in the iPhone app.
+            <View style={{ gap: 12 }}>
+              <Text variant="body" color="muted">{t("jobs.upgradeSheet.iosNotAvailable", "Plan upgrades aren't available in the iPhone app.")}</Text>
+              <PillButton label={t("jobs.upgradeSheet.close")} onPress={onClose} style={{ alignSelf: "stretch" }} />
             </View>
           ) : pricing.isLoading ? (
             <ActivityIndicator color={colors.brand.green} style={{ marginVertical: 20 }} />

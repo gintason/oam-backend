@@ -19,6 +19,7 @@ import { authApi, useAuthStore } from "@/features/auth";
 import { signInWithGoogle, isGoogleAvailable, signInWithApple, SocialCancelled, SocialUnavailable } from "@/features/auth/social-auth";
 import { GoogleButton, AppleButton, useAppleAvailable } from "@/features/auth/ui/SocialAuthButtons";
 import { WelcomeArt } from "@/features/auth/ui/WelcomeArt";
+import { GuestBrowseLink } from "@/features/auth/ui/GuestBrowseLink";
 
 const logo = require("../../../assets/images/logo.png");
 
@@ -224,6 +225,7 @@ export default function WelcomeBack() {
               <Text variant="label" color="green">{t("auth.welcomeBack.switch", "Switch account")}</Text>
             </Text>
           </Pressable>
+          <GuestBrowseLink />
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
