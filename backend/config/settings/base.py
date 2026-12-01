@@ -566,6 +566,10 @@ DELIVERIES_PAYMENT_GATEWAY = env("DELIVERIES_PAYMENT_GATEWAY", default="flutterw
 DELIVERIES_CRON_SECRET = env("DELIVERIES_CRON_SECRET", default="")
 
 # Flat OAM service fee added on top of these bills (NGN). Airtime/data have none.
+# Anti-abuse: most bill purchases one (non-staff) account may make. 0 = no limit.
+BILL_MAX_ORDERS_PER_HOUR = env.int("BILL_MAX_ORDERS_PER_HOUR", default=10)
+BILL_MAX_ORDERS_PER_DAY = env.int("BILL_MAX_ORDERS_PER_DAY", default=30)
+
 BILL_SERVICE_FEES = {
     "cable": env.int("CABLE_SERVICE_FEE", default=50),
     "electricity": env.int("ELECTRICITY_SERVICE_FEE", default=50),

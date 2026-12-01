@@ -83,6 +83,7 @@ class BillingService:
                         currency="NGN", plan_code="", expected_cost=None) -> BillOrder:
         amount = Decimal(str(amount))
         biller = BillingService._resolve_biller(country, category, code)
+        BillingService._check_velocity(user)
         wallet = WalletService.get_or_create_wallet(user, currency)
         with transaction.atomic():
             order = BillOrder.objects.create(
@@ -100,6 +101,52 @@ class BillingService:
             order.status = BillOrder.Status.PROCESSING
             order.save(update_fields=["status", "updated_at"])
         return order
+
+    @staticmethod
+    def _check_velocity(user):
+        """Stop one account buying bills non-stop (abuse / a hijacked account).
+        Limits come from settings; staff are exempt."""
+        from datetime import timedelta
+        from django.conf import settings as dj
+        from django.utils import timezone
+        if getattr(user, "is_staff", False):
+            return
+        now = timezone.now()
+        mine = BillOrder.objects.filter(user=user)
+        per_hour = int(getattr(dj, "BILL_MAX_ORDERS_PER_HOUR", 10))
+        per_day = int(getattr(dj, "BILL_MAX_ORDERS_PER_DAY", 30))
+        if per_hour and mine.filter(created_at__gte=now - timedelta(hours=1)).count() >= per_hour:
+            raise BillingError("You've made a lot of purchases in the last hour. Please try again later.")
+        if per_day and mine.filter(created_at__gte=now - timedelta(days=1)).count() >= per_day:
+            raise BillingError("You've reached today's purchase limit. Please try again tomorrow "
+                               "or contact support to raise it.")
+
+    @staticmethod
+    def _loss_alarm(order, cost):
+        """VTU.ng charged us more than the customer paid: freeze the buyer and
+        email ops at once. Runs after the money transaction commits."""
+        def _fire():
+            try:
+                from django.conf import settings as dj
+                from django.contrib.auth import get_user_model
+                from django.core.mail import send_mail
+                from apps.payouts.services import _ops_recipients
+                get_user_model().objects.filter(pk=order.user_id, is_staff=False).update(is_active=False)
+                logger.error("LOSS on bill %s: paid %s, VTU cost %s — user %s frozen",
+                             order.reference, order.amount, cost, order.user_id)
+                to = _ops_recipients()
+                if to:
+                    send_mail(
+                        f"[O.A.M] ALERT: bill sold below cost — user frozen",
+                        (f"Order {order.reference} ({order.category} {order.recipient}, plan {order.plan_code or '-'})\n"
+                         f"Customer paid: NGN {order.amount}\nVTU.ng charged: NGN {cost}\n"
+                         f"User {order.user_id} has been frozen automatically.\n\n"
+                         "Check: python manage.py bill_watch --user <their email>\n"
+                         "Unfreeze if it was a mistake: python manage.py bill_watch --unfreeze <email>"),
+                        getattr(dj, "DEFAULT_FROM_EMAIL", None), to, fail_silently=True)
+            except Exception:
+                logger.exception("loss alarm failed for %s", order.reference)
+        transaction.on_commit(_fire)
 
     @staticmethod
     def execute(order: BillOrder) -> BillOrder:
@@ -255,8 +302,8 @@ class BillingService:
         return lister("data", code) if lister else []
 
     @staticmethod
-    def purchase_data(*, user, country, code, recipient, variation_id, currency="NGN") -> BillOrder:
-        """Price is looked up SERVER-SIDE from the live catalog (tamper-proof)."""
+    def _data_plan(country, code, variation_id):
+        BillingService._resolve_biller(country, "data", code)
         provider = ProviderFactory.get("vtu")
         lister = getattr(provider, "list_variations", None)
         variations = lister("data", code) if lister else []
@@ -269,6 +316,16 @@ class BillingService:
             raise BillingError("Could not determine the price of this data plan.")
         if amount <= 0:
             raise BillingError("Invalid data plan price.")
+        return match, amount
+
+    @staticmethod
+    def data_plan_price(country, code, variation_id) -> Decimal:
+        return BillingService._data_plan(country, code, variation_id)[1]
+
+    @staticmethod
+    def purchase_data(*, user, country, code, recipient, variation_id, currency="NGN") -> BillOrder:
+        """Price is looked up SERVER-SIDE from the live catalog (tamper-proof)."""
+        match, amount = BillingService._data_plan(country, code, variation_id)
         # our cost to VTU (reseller price) -> becomes the capture cost, so the
         # retail/reseller spread is booked as OAM revenue.
         expected_cost = None
@@ -546,8 +603,14 @@ class BillingService:
         order.save(update_fields=["metadata", "updated_at"])
         return BillingService.execute(order)
 
+    # Categories whose price comes from the provider's catalog. The generic
+    # purchase() takes a client amount, so it must never be used for these.
+    CATALOG_PRICED = ("data", "cable", "education", "epin")
+
     @staticmethod
     def purchase(**kwargs) -> BillOrder:
+        if kwargs.get("category") in BillingService.CATALOG_PRICED:
+            raise BillingError("This service can't be bought with a custom amount.")
         return BillingService.execute(BillingService.create_and_hold(**kwargs))
 
     # ---------------- resolve pending (requery / webhook) ----------------
@@ -605,6 +668,8 @@ class BillingService:
                               metadata={"order": str(order.id)})
         order.cost_amount = cost
         order.revenue_amount = order.amount - cost
+        if cost > order.amount + Decimal("1"):
+            BillingService._loss_alarm(order, cost)
         try:
             from apps.referrals.hooks import settle_referral
             settle_referral(user=order.wallet.user, oam_profit=order.revenue_amount,

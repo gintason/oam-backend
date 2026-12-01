@@ -94,6 +94,12 @@ class CardCheckoutService:
         """Validate the biller, then open a Paystack charge for the exact amount."""
         # Fail fast on a bad biller BEFORE taking any money.
         BillingService._resolve_biller(country, category, code)
+        if category in ("education", "epin"):
+            raise BillingError("Please pay for this from your wallet.")
+        if category == "data":
+            # NEVER trust the client's price for a bundle: look it up from the
+            # live catalog (same as wallet purchases).
+            amount = BillingService.data_plan_price(country, code, plan_code)
         # Cable/electricity: the client sends the bill amount; the card is
         # charged that plus OAM's flat service fee (taken back out at delivery).
         amount = Decimal(str(amount)) + service_fee(category)
@@ -156,6 +162,14 @@ class CardCheckoutService:
             return BillingService.purchase_betting(
                 user=c.user, code=c.code, customer_id=c.recipient,
                 amount=credit, verification_id=c.verification_id, currency=c.currency,
+            )
+
+        if c.category == "data":
+            # Priced server-side; if the plan now costs more than was paid, the
+            # hold fails and the money stays in the wallet.
+            return BillingService.purchase_data(
+                user=c.user, country=c.country, code=c.code,
+                recipient=c.recipient, variation_id=c.plan_code, currency=c.currency,
             )
 
         return BillingService.purchase(
