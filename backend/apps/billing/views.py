@@ -34,6 +34,9 @@ class PurchaseView(APIView):
         serializer = PurchaseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        from apps.wallet.pin import bill_pin_error
+        if (err := bill_pin_error(request)) is not None:
+            return err
         try:
             if data["category"] == "data":
                 variation_id = data.get("variation_id") or data.get("plan_code")
@@ -120,6 +123,9 @@ class BettingFundView(APIView):
         if not code or not customer_id or amount in (None, "") or not verification_id:
             return Response({"detail": "code, customer_id, amount and verification_id are required."},
                             status=status.HTTP_400_BAD_REQUEST)
+        from apps.wallet.pin import bill_pin_error
+        if (err := bill_pin_error(request)) is not None:
+            return err
         try:
             order = BillingService.purchase_betting(
                 user=request.user, code=code, customer_id=customer_id,

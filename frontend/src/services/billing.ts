@@ -4,6 +4,7 @@
  * Requires a verified user.
  */
 import { api } from "../lib/api";
+import { askPin } from "../lib/pinGate";
 import type { Paginated } from "./types";
 
 export type BillCategory = "airtime" | "data" | "electricity" | "cable" | "betting" | "education" | "epin";
@@ -129,11 +130,13 @@ export const billingApi = {
   },
 
   async purchase(input: PurchaseInput): Promise<BillOrder> {
+    const pin = await askPin();              // wallet payments need the transaction PIN
     try {
       const { data } = await api.post<BillOrder>("/billing/purchase/", {
         currency: "NGN",
         country: "NG",
         ...input,
+        pin,
       });
       return data;
     } catch (err) {
@@ -151,11 +154,13 @@ export const billingApi = {
     amount: number | string;
     verification_id: string;
   }): Promise<BillOrder> {
+    const pin = await askPin();
     try {
       const { data } = await api.post<BillOrder>("/billing/betting/fund/", {
         country: "NG",
         currency: "NGN",
         ...input,
+        pin,
       });
       return data;
     } catch (err) {

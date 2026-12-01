@@ -2,6 +2,7 @@ import "@/shared/i18n";
 import "../../global.css";
 import { useEffect, useState } from "react";
 import { Stack } from "expo-router";
+import { PinGate } from "@/features/wallet/ui/PinGate";
 import { View } from "react-native";
 import { useFonts } from "expo-font";
 import { GeistMono_400Regular } from "@expo-google-fonts/geist-mono";
@@ -95,6 +96,7 @@ export default function RootLayout() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(app)" />
       </Stack>
+      <PinGate />
       {!ready && (
         <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
           <AppSplash onReady={() => SplashScreen.hideAsync().catch(() => {})} />

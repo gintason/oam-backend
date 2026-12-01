@@ -56,3 +56,34 @@ class TransactionPinView(APIView):
         user.set_transaction_pin(pin)
         user.save(update_fields=["transaction_pin", "updated_at"])
         return Response({"has_pin": True})
+
+
+def bill_pin_error(request):
+    """
+    Transaction-PIN check for paying bills from the wallet. Returns a Response
+    to send back if the PIN check fails, or None to carry on.
+
+    BILL_PIN_REQUIRED (setting):
+      False (rollout): a PIN that IS sent must be right; a missing PIN is allowed
+                       so app versions without the PIN box keep working.
+      True:            every wallet bill payment needs the right PIN.
+    """
+    from django.conf import settings as dj
+    from rest_framework import status as http
+    from rest_framework.response import Response
+
+    pin = str((request.data or {}).get("pin") or "").strip()
+    required = bool(getattr(dj, "BILL_PIN_REQUIRED", False))
+    user = request.user
+    if not pin and not required:
+        return None
+    if not user.has_transaction_pin:
+        return Response({"detail": "Set a transaction PIN to pay bills from your wallet.",
+                         "reason": "pin_not_set"}, status=http.HTTP_403_FORBIDDEN)
+    if not pin:
+        return Response({"detail": "Enter your transaction PIN.", "reason": "pin_required"},
+                        status=http.HTTP_403_FORBIDDEN)
+    if not user.check_transaction_pin(pin):
+        return Response({"detail": "Incorrect transaction PIN.", "reason": "invalid_pin"},
+                        status=http.HTTP_400_BAD_REQUEST)
+    return None

@@ -112,6 +112,9 @@ class BuyView(_GiftView):
     def post(self, request):
         if self._off:
             return _off("Gift cards")
+        from apps.wallet.pin import bill_pin_error
+        if (err := bill_pin_error(request)) is not None:
+            return err
         d = request.data
         try:
             o = TradeService.buy_giftcard(user=request.user, product_id=d.get("product_id"), amount=d.get("amount"),
@@ -194,6 +197,9 @@ class RmbBuyView(_RmbView):
     def post(self, request):
         if not rmb_enabled():
             return _off("RMB purchase")
+        from apps.wallet.pin import bill_pin_error
+        if (err := bill_pin_error(request)) is not None:
+            return err
         keys = ("channel", "alipay_account_type", "wechat_account_type", "rmb_amount", "recipient_name",
                 "recipient_identifier", "recipient_bank_name", "recipient_bank_account_number", "description")
         fields = {k: request.data.get(k) for k in keys}
