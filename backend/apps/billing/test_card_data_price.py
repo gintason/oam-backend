@@ -100,3 +100,11 @@ class GuardTests(TestCase):
             BillingService._apply(o, TxnStatus.SUCCESS, {"data": {"amount_charged": "97"}})
         self.user.refresh_from_db()
         self.assertTrue(self.user.is_active)
+
+
+class V1ChargeTests(TestCase):
+    def test_v1_reply_exposes_what_vtung_charged(self):
+        from integrations.vtu.vtung.v1 import _legacy_raw
+        raw = _legacy_raw({"transaction": {"status": "completed", "amount": {"raw": 5820}}})
+        self.assertEqual(raw["data"]["amount_charged"], "5820")
+        self.assertEqual(BillingService._cost_from_raw(raw, Decimal("100")), Decimal("5820"))
