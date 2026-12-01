@@ -23,7 +23,7 @@ class AuditTests(TestCase):
     def test_bills_only_in_naira(self):
         with self.assertRaises(BillingError):
             BillingService.create_and_hold(user=self.user, country="NG", category="airtime", code="MTN",
-                                           recipient="0803", amount=Decimal("5000"), currency="USD")
+                                           recipient="08031234567", amount=Decimal("5000"), currency="USD")
 
     def test_generic_purchase_is_airtime_only(self):
         with self.assertRaises(BillingError):
@@ -77,10 +77,10 @@ class MoreGuardTests(TestCase):
     def test_new_account_daily_cap(self):
         with override_settings(BILL_NEW_ACCOUNT_DAILY_LIMIT=50000, BILL_NEW_ACCOUNT_DAYS=3):
             BillingService.create_and_hold(user=self.user, country="NG", category="airtime", code="MTN",
-                                           recipient="0803", amount=Decimal("40000"))
+                                           recipient="08031234567", amount=Decimal("40000"))
             with self.assertRaises(BillingError):
                 BillingService.create_and_hold(user=self.user, country="NG", category="airtime", code="MTN",
-                                               recipient="0803", amount=Decimal("20000"))
+                                               recipient="08031234567", amount=Decimal("20000"))
 
     def test_part_paid_funding_is_not_credited_in_full(self):
         from apps.payments.services import _reported_paid
@@ -89,7 +89,7 @@ class MoreGuardTests(TestCase):
 
     def test_card_checkout_is_never_delivered_twice(self):
         from apps.billing.card import CardCheckout, CardCheckoutService
-        c = CardCheckout.objects.create(user=self.user, category="airtime", code="MTN", recipient="0803",
+        c = CardCheckout.objects.create(user=self.user, category="airtime", code="MTN", recipient="08031234567",
                                         amount=Decimal("100"), funding_reference="F1")
         calls = []
 
@@ -97,7 +97,7 @@ class MoreGuardTests(TestCase):
             calls.append(1)
             from apps.billing.models import BillOrder
             return BillOrder.objects.create(user=self.user, biller=Biller.objects.filter(code="MTN", category="airtime").first(), category="airtime",
-                                            recipient="0803", amount=Decimal("100"), reference=f"B{len(calls)}",
+                                            recipient="08031234567", amount=Decimal("100"), reference=f"B{len(calls)}",
                                             status="processing")
         with mock.patch.object(CardCheckoutService, "_purchase_for", side_effect=fake):
             first = CardCheckoutService.deliver(c)
@@ -111,7 +111,7 @@ class MoreGuardTests(TestCase):
         from apps.billing.models import BillOrder
         from integrations.base.exceptions import ProviderNotFound
         o = BillingService.create_and_hold(user=self.user, country="NG", category="airtime", code="MTN",
-                                           recipient="0803", amount=Decimal("100"))
+                                           recipient="08031234567", amount=Decimal("100"))
         BillOrder.objects.filter(pk=o.pk).update(provider_reference="BILL202612010001",
                                                  created_at=timezone.now() - timedelta(hours=1))
         o.refresh_from_db()
@@ -126,7 +126,7 @@ class BillPinTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(email="p@oam.test", password="x-Pass-12345", is_verified=True)
         self.api = APIClient(); self.api.force_authenticate(self.user)
-        self.body = {"category": "airtime", "code": "MTN", "recipient": "0803", "amount": "100"}
+        self.body = {"category": "airtime", "code": "MTN", "recipient": "08031234567", "amount": "100"}
 
     def post(self, **extra):
         return self.api.post("/api/v1/billing/purchase/", {**self.body, **extra}, format="json")

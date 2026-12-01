@@ -160,7 +160,7 @@ class MarketplaceService:
         except ProviderError as exc:
             raise MarketplaceError(f"Could not verify payment: {exc}")
 
-        if status.status == TxnStatus.SUCCESS:
+        if status.status == TxnStatus.SUCCESS and _amount_ok(payment, status):
             MarketplaceService.activate_from_payment(payment)
         elif status.status == TxnStatus.FAILED:
             payment.status = SubscriptionPayment.Status.FAILED
@@ -174,9 +174,35 @@ class MarketplaceService:
         payment = SubscriptionPayment.objects.filter(reference=reference).first()
         if payment is None:
             return False
+        if not _gateway_confirms(payment):
+            return False
         MarketplaceService.activate_from_payment(payment)
         return True
 
+
+
+def _amount_ok(payment, result) -> bool:
+    """The gateway's charge matches what this payment was for (amount + currency)."""
+    from decimal import Decimal
+    ccy = (getattr(result, "currency", "") or "").upper()
+    paid = getattr(result, "amount", None)
+    if ccy and ccy != str(payment.currency).upper():
+        return False
+    if not paid:                                    # only the dev "mock" gateway omits the amount
+        return bool((getattr(result, "raw", None) or {}).get("mock"))
+    return Decimal(str(paid)) >= Decimal(str(payment.amount))
+
+
+def _gateway_confirms(payment) -> bool:
+    """Webhook path: never trust the payload; ask the gateway about the charge."""
+    if payment.status == SubscriptionPayment.Status.PAID:
+        return True
+    try:
+        gateway = ProviderFactory.get("payments", payment.provider or None)
+        result = gateway.verify_charge(payment.reference)
+    except Exception:                               # noqa: BLE001 — retried by the next webhook / verify
+        return False
+    return result.status == TxnStatus.SUCCESS and _amount_ok(payment, result)
 
 
 def _is_uuid(value):

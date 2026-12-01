@@ -47,3 +47,25 @@ class ImmutableModel(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionDenied("Immutable records cannot be deleted.")
+
+
+class IdempotencyRecord(models.Model):
+    """
+    One row per (user, Idempotency-Key) on money-moving endpoints. A retried
+    request with the same key gets the first response back instead of moving
+    money a second time. See apps/common/idempotency.py.
+    """
+    id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="+")
+    key = models.CharField(max_length=128)
+    endpoint = models.CharField(max_length=200)
+    request_hash = models.CharField(max_length=64)
+    status_code = models.PositiveSmallIntegerField(null=True, blank=True)   # null = in progress
+    response = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="uniq_idempotency_user_key")]
+
+    def __str__(self):
+        return f"{self.user_id} {self.key} -> {self.status_code}"

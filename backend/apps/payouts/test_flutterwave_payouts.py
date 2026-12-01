@@ -127,8 +127,13 @@ class FakeFlutterwave:
             return {"status": "failed", "provider_reference": "", "raw": {"message": self.refuse}}
         return {"status": "pending", "provider_reference": "555", "raw": {"status": "success"}}
 
+    remote = "success"            # what Flutterwave reports when asked
+
+    def verify_webhook(self, payload, headers):
+        return (headers or {}).get("verif-hash") == "hash123"
+
     def fetch_transfer_status(self, tid):
-        return "success"
+        return self.remote
 
 
 @override_settings(SECURE_SSL_REDIRECT=False, OPS_ALERT_EMAILS=["ops@oam.test"],
@@ -156,7 +161,8 @@ class WithdrawalOnFlutterwaveTests(TestCase):
         self.assertEqual((o.status, o.provider, o.provider_reference), (WithdrawalOrder.Status.PROCESSING, "flutterwave", "555"))
         payload = {"event": "transfer.completed", "event.type": "Transfer",
                    "data": {"id": 555, "status": "SUCCESSFUL", "reference": o.reference, "amount": 1000}}
-        with override_settings(PROVIDER_CONFIG={"payments": {"flutterwave": {"secret_hash": "hash123"}}}):
+        with override_settings(PROVIDER_CONFIG={"payments": {"flutterwave": {"secret_hash": "hash123"}}}), \
+                mock.patch("apps.payouts.services.ProviderFactory.get", return_value=fake):
             r = APIClient().post("/api/v1/payments/webhook/flutterwave/", data=json.dumps(payload),
                                  content_type="application/json", HTTP_VERIF_HASH="hash123")
         self.assertEqual(r.status_code, 200)
@@ -169,20 +175,38 @@ class WithdrawalOnFlutterwaveTests(TestCase):
         self.assertIn("Fidelity Bank (4011564651) was successful",
                       Notification.objects.filter(user=self.user, title="Withdrawal successful").first().body)
         # a repeated webhook doesn't notify twice
-        with override_settings(PROVIDER_CONFIG={"payments": {"flutterwave": {"secret_hash": "hash123"}}}):
+        with override_settings(PROVIDER_CONFIG={"payments": {"flutterwave": {"secret_hash": "hash123"}}}), \
+                mock.patch("apps.payouts.services.ProviderFactory.get", return_value=fake):
             APIClient().post("/api/v1/payments/webhook/flutterwave/", data=json.dumps(payload),
                              content_type="application/json", HTTP_VERIF_HASH="hash123")
         self.assertEqual(Notification.objects.filter(user=self.user, title="Withdrawal successful").count(), 1)
 
     def test_failed_webhook_refunds(self):
-        o = self.run_with(FakeFlutterwave(balance=Decimal("10000")))
+        fake = FakeFlutterwave(balance=Decimal("10000"))
+        o = self.run_with(fake)
+        fake.remote = "failed"                      # Flutterwave confirms the failure
         payload = {"event": "transfer.completed", "data": {"id": 555, "status": "FAILED", "reference": o.reference}}
-        with override_settings(PROVIDER_CONFIG={"payments": {"flutterwave": {"secret_hash": "hash123"}}}):
+        with override_settings(PROVIDER_CONFIG={"payments": {"flutterwave": {"secret_hash": "hash123"}}}), \
+                mock.patch("apps.payouts.services.ProviderFactory.get", return_value=fake):
             APIClient().post("/api/v1/payments/webhook/flutterwave/", data=json.dumps(payload),
                              content_type="application/json", HTTP_VERIF_HASH="hash123")
         o.refresh_from_db()
         self.assertEqual(o.status, WithdrawalOrder.Status.FAILED)
         self.assertEqual(self.balance(), Decimal("5000"))
+
+    def test_signed_but_false_failed_webhook_does_not_refund(self):
+        # Attack: valid secret (leaked), body says FAILED, but the money really went out.
+        fake = FakeFlutterwave(balance=Decimal("10000"))
+        o = self.run_with(fake)
+        fake.remote = "success"
+        payload = {"event": "transfer.completed", "data": {"id": 555, "status": "FAILED", "reference": o.reference}}
+        with override_settings(PROVIDER_CONFIG={"payments": {"flutterwave": {"secret_hash": "hash123"}}}), \
+                mock.patch("apps.payouts.services.ProviderFactory.get", return_value=fake):
+            APIClient().post("/api/v1/payments/webhook/flutterwave/", data=json.dumps(payload),
+                             content_type="application/json", HTTP_VERIF_HASH="hash123")
+        o.refresh_from_db()
+        self.assertEqual(o.status, WithdrawalOrder.Status.SUCCESS)     # not refunded
+        self.assertEqual(self.balance(), Decimal("5000") - Decimal("1025"))
 
     def test_forged_webhook_ignored(self):
         o = self.run_with(FakeFlutterwave(balance=Decimal("10000")))

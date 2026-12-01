@@ -112,7 +112,9 @@ class PaystackPayouts(BaseProviderClient):
         return None
 
     def verify_webhook(self, payload: bytes, headers: dict) -> bool:
-        secret = self.config.get("secret_key", "").encode()
+        secret = str(self.config.get("secret_key", "") or "").encode()
+        if not secret:
+            return False                      # never accept webhooks without a secret
         body = payload if isinstance(payload, bytes) else str(payload).encode()
         sig = (headers or {}).get("x-paystack-signature", "")
         computed = hmac.new(secret, body, hashlib.sha512).hexdigest()

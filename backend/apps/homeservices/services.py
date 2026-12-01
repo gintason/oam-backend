@@ -148,7 +148,7 @@ class HomeServiceService:
             status = gateway.verify_charge(reference)
         except ProviderError as exc:
             raise HomeServiceError(f"Could not verify payment: {exc}")
-        if status.status == TxnStatus.SUCCESS:
+        if status.status == TxnStatus.SUCCESS and _amount_ok(payment, status):
             HomeServiceService._activate(payment)
         elif status.status == TxnStatus.FAILED:
             payment.status = BoostPayment.Status.FAILED
@@ -161,5 +161,25 @@ class HomeServiceService:
         payment = BoostPayment.objects.filter(reference=reference).first()
         if payment is None:
             return False
+        # Webhook path: never trust the payload; ask the gateway about the charge.
+        try:
+            gateway = ProviderFactory.get("payments", payment.provider or None)
+            result = gateway.verify_charge(reference)
+        except Exception:                           # noqa: BLE001
+            return False
+        if result.status != TxnStatus.SUCCESS or not _amount_ok(payment, result):
+            return False
         HomeServiceService._activate(payment)
         return True
+
+
+def _amount_ok(payment, result) -> bool:
+    """The gateway's charge matches what this payment was for (amount + currency)."""
+    from decimal import Decimal
+    ccy = (getattr(result, "currency", "") or "").upper()
+    paid = getattr(result, "amount", None)
+    if ccy and ccy != str(payment.currency).upper():
+        return False
+    if not paid:                                    # only the dev "mock" gateway omits the amount
+        return bool((getattr(result, "raw", None) or {}).get("mock"))
+    return Decimal(str(paid)) >= Decimal(str(payment.amount))

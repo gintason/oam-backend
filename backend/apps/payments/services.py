@@ -299,6 +299,18 @@ def _reported_paid(provider: str, d: dict):
     return charged if charged else _to_decimal(d.get("amount"))
 
 
+SENSITIVE_HEADERS = {"verif-hash", "x-paystack-signature", "x-vtu-signature-256", "authorization",
+                     "cookie", "x-api-key", "x-queue-key", "x-cron-secret"}
+
+
+def redact_headers(headers: dict) -> dict:
+    """Copy of request headers safe to store: secrets and signatures removed.
+    (Flutterwave's verif-hash IS the webhook secret — storing it would let anyone
+    who can read the database forge webhooks.)"""
+    return {k: ("[redacted]" if str(k).lower() in SENSITIVE_HEADERS else v)
+            for k, v in (headers or {}).items()}
+
+
 class WebhookService:
     @staticmethod
     def ingest(provider: str, raw_body: bytes, headers: dict):
@@ -322,7 +334,7 @@ class WebhookService:
         event, created = WebhookEvent.objects.get_or_create(
             provider=provider, external_id=external_id,
             defaults={"event_type": event_type, "signature_valid": valid,
-                      "raw_payload": payload, "headers": headers},
+                      "raw_payload": payload, "headers": redact_headers(headers)},
         )
         if not valid:
             if created:

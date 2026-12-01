@@ -10,6 +10,8 @@ from .booking import BusBookingService, fee_per_seat
 from .models import BusBooking
 from .serializers import BookSerializer, BusBookingSerializer, TripSearchSerializer
 from .services import STATES, TravuClient, TravuError
+from apps.common.idempotency import idempotent
+from apps.common.throttles import LookupThrottle, MoneyThrottle
 
 
 class StatesView(APIView):
@@ -46,7 +48,9 @@ class TripSearchView(APIView):
 class BookView(APIView):
     """POST /travu/book/ — create booking + take payment (wallet or card)."""
     permission_classes = [IsVerified, BusTicketsLive]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent
     def post(self, request):
         s = BookSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -70,7 +74,7 @@ class BookView(APIView):
             try:
                 url = BusBookingService.pay_with_card(booking)
             except Exception as exc:  # noqa: BLE001
-                return Response({"detail": "Couldn't start card payment.", "error": str(exc)}, status=502)
+                return Response({"detail": "Couldn't start card payment. Please try again."}, status=502)
             return Response({"booking": BusBookingSerializer(booking).data,
                              "authorization_url": url, "reference": booking.payment_reference})
 

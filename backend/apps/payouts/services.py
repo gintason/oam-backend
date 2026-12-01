@@ -265,6 +265,11 @@ class WithdrawalService:
     def withdraw(*, user, bank_account, amount, currency="NGN", fee=None) -> WithdrawalOrder:
         if str(currency or "").upper() != "NGN":
             raise WithdrawalError("Withdrawals are paid in naira (NGN) only.")
+        if fee is None:                       # a customer withdrawal (rider payouts pass fee=0)
+            from apps.wallet.limits import outflow_error, pin_cooldown_error
+            msg = pin_cooldown_error(user) or outflow_error(user, amount, kind="withdraw")
+            if msg:
+                raise WithdrawalError(msg)
         order = WithdrawalService.create_and_hold(
             user=user, bank_account=bank_account, amount=amount, currency=currency, fee=fee)
         # First come, first paid: while others are waiting, join the queue and
@@ -434,6 +439,17 @@ class WithdrawalService:
                          f"Your transfer of {o.currency} {o.amount:,.2f} couldn't be completed, so the money "
                          "is back in your OAM wallet. Please try again.")
         return o
+
+    @staticmethod
+    def on_transfer_webhook(reference) -> WithdrawalOrder | None:
+        """A transfer webhook arrived: ask the gateway what really happened.
+        Webhook bodies are never trusted to move money (a leaked webhook secret
+        must not let anyone mark a paid transfer "failed" and get refunded)."""
+        order = (WithdrawalOrder.objects.filter(reference=reference).first()
+                 or WithdrawalOrder.objects.filter(transfer_reference=reference).first())
+        if order is None:
+            return None
+        return WithdrawalService.refresh(order)
 
     @staticmethod
     def refresh(order: WithdrawalOrder) -> WithdrawalOrder:

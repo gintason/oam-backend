@@ -36,6 +36,8 @@ from apps.common.permissions import IsVerified
 
 from .models import Wallet
 from .services import WalletService
+from apps.common.idempotency import idempotent
+from apps.common.throttles import LookupThrottle, MoneyThrottle
 
 User = settings.AUTH_USER_MODEL
 
@@ -115,6 +117,10 @@ class TransferService:
             raise TransferError("You can't send money to yourself.")
         if not recipient.is_active:
             raise TransferError("That account is not active.")
+        from apps.wallet.limits import outflow_error, pin_cooldown_error
+        msg = pin_cooldown_error(sender) or outflow_error(sender, amt, kind="transfer")
+        if msg:
+            raise TransferError(msg)
 
         sender_wallet = WalletService.get_or_create_wallet(sender, currency)
         recipient_wallet = WalletService.get_or_create_wallet(recipient, currency)
@@ -224,6 +230,7 @@ class WalletTransferSerializer(serializers.ModelSerializer):
 class ResolveRecipientView(APIView):
     """POST /wallet/transfer/resolve/ {identifier} -> recipient name."""
     permission_classes = [IsAuthenticated, IsVerified]
+    throttle_classes = [LookupThrottle]
 
     def post(self, request):
         s = ResolveRecipientSerializer(data=request.data)
@@ -240,7 +247,9 @@ class ResolveRecipientView(APIView):
 class SendTransferView(APIView):
     """POST /wallet/transfer/ {identifier, amount, currency?, note?}."""
     permission_classes = [IsAuthenticated, IsVerified]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent
     def post(self, request):
         s = SendTransferSerializer(data=request.data)
         s.is_valid(raise_exception=True)

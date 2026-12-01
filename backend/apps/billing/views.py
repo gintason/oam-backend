@@ -14,6 +14,8 @@ from integrations.base import ProviderFactory
 from .models import BillOrder
 from .serializers import BillerSerializer, BillOrderListSerializer, BillOrderSerializer, PurchaseSerializer
 from .services import BillingError, BillingService
+from apps.common.idempotency import idempotent
+from apps.common.throttles import LookupThrottle, MoneyThrottle
 
 
 class BillerListView(ListAPIView):
@@ -29,7 +31,9 @@ class BillerListView(ListAPIView):
 
 class PurchaseView(APIView):
     permission_classes = [IsAuthenticated, IsVerified]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent
     def post(self, request):
         serializer = PurchaseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -113,7 +117,9 @@ class BettingFundView(APIView):
     """POST /billing/betting/fund/ {code, customer_id, amount, verification_id}.
     User pays amount + ₦50; the betting account is credited with amount."""
     permission_classes = [IsAuthenticated, IsVerified]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent
     def post(self, request):
         d = request.data
         code = d.get("code") or d.get("service_id")
@@ -166,6 +172,7 @@ class DataPlansView(APIView):
 class VerifyCustomerView(APIView):
     """POST /verify-customer/ {category, code, customer_id, variation?} -> customer name."""
     permission_classes = [IsAuthenticated, IsVerified]
+    throttle_classes = [LookupThrottle]
 
     def post(self, request):
         d = request.data

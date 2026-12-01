@@ -107,12 +107,37 @@ class BusBookingService:
 
     # ---------------- payment entry points ----------------
     @staticmethod
-    def pay_with_wallet(booking: BusBooking) -> BusBooking:
+    def _claim(booking: BusBooking):
+        """Lock the booking and take it out of PENDING, so two simultaneous
+        calls (webhook + status page) can never book and charge it twice.
+        Returns the locked booking, or None if someone else already claimed it."""
+        with transaction.atomic():
+            b = BusBooking.objects.select_for_update().get(pk=booking.pk)
+            if b.status != BusBooking.Status.PENDING:
+                return None
+            b.status = BusBooking.Status.PAID
+            b.save(update_fields=["status", "updated_at"])
+            return b
+
+    @staticmethod
+    def _hold_claimed(booking: BusBooking) -> BusBooking:
         wallet = WalletService.get_or_create_wallet(booking.user, booking.currency)
-        WalletService.hold(wallet, booking.total_amount, reference=booking.reference,
-                           description=f"Bus booking hold {booking.reference}",
-                           metadata={"bus": str(booking.id)})
+        try:
+            WalletService.hold(wallet, booking.total_amount, reference=booking.reference,
+                               description=f"Bus booking hold {booking.reference}",
+                               metadata={"bus": str(booking.id)})
+        except Exception:
+            BusBooking.objects.filter(pk=booking.pk).update(status=BusBooking.Status.PENDING)
+            raise
         return BusBookingService._fulfill(booking)
+
+    @staticmethod
+    def pay_with_wallet(booking: BusBooking) -> BusBooking:
+        b = BusBookingService._claim(booking)
+        if b is None:
+            booking.refresh_from_db()
+            return booking
+        return BusBookingService._hold_claimed(b)
 
     @staticmethod
     def pay_with_card(booking: BusBooking) -> str:
@@ -130,12 +155,14 @@ class BusBookingService:
             raise TravuError("Unknown booking reference.")
         if booking.status != BusBooking.Status.PENDING:
             return booking  # already fulfilled/failed — idempotent
-        FundingService.settle(reference)  # verify + credit wallet (idempotent)
-        wallet = WalletService.get_or_create_wallet(booking.user, booking.currency)
-        WalletService.hold(wallet, booking.total_amount, reference=booking.reference,
-                           description=f"Bus booking hold {booking.reference}",
-                           metadata={"bus": str(booking.id)})
-        return BusBookingService._fulfill(booking)
+        txn = FundingService.settle(reference)  # verify + credit wallet (idempotent)
+        if txn is None or txn.status != "success":
+            return booking                         # not paid (yet): nothing to book
+        b = BusBookingService._claim(booking)
+        if b is None:
+            booking.refresh_from_db()
+            return booking
+        return BusBookingService._hold_claimed(b)
 
     # ---------------- core: book at Travu, capture or refund ----------------
     @staticmethod

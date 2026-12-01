@@ -25,6 +25,8 @@ from apps.wallet.services import InsufficientFunds
 
 from .models import TradeOrder
 from .services import TradeError, TradeService, giftcards_enabled, rmb_enabled, _vtu
+from apps.common.idempotency import idempotent
+from apps.common.throttles import LookupThrottle, MoneyThrottle
 
 MAX_IMAGE = 2 * 1024 * 1024
 
@@ -109,6 +111,8 @@ class BuyQuoteView(_GiftView):
 
 
 class BuyView(_GiftView):
+    throttle_classes = [MoneyThrottle]
+    @idempotent
     def post(self, request):
         if self._off:
             return _off("Gift cards")
@@ -149,8 +153,10 @@ class SellRatesView(_GiftView):
 
 
 class SellView(_GiftView):
+    throttle_classes = [MoneyThrottle]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
+    @idempotent
     def post(self, request):
         if self._off:
             return _off("Gift cards")
@@ -192,8 +198,10 @@ class RmbQuoteView(_RmbView):
 
 
 class RmbBuyView(_RmbView):
+    throttle_classes = [MoneyThrottle]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
+    @idempotent
     def post(self, request):
         if not rmb_enabled():
             return _off("RMB purchase")

@@ -25,6 +25,8 @@ from .serializers import (
     WithdrawSerializer,
 )
 from .services import WithdrawalError, WithdrawalService
+from apps.common.idempotency import idempotent
+from apps.common.throttles import LookupThrottle, MoneyThrottle
 
 
 class BankListView(APIView):
@@ -39,6 +41,7 @@ class BankListView(APIView):
 class ResolveAccountView(APIView):
     """POST /resolve-account/ {bank_code, account_number} — preview account name."""
     permission_classes = [IsAuthenticated, IsVerified]
+    throttle_classes = [LookupThrottle]
 
     def post(self, request):
         s = ResolveAccountSerializer(data=request.data)
@@ -71,7 +74,9 @@ class BankAccountsView(ListAPIView):
 class WithdrawView(APIView):
     """POST /withdrawals/ {bank_account_id, amount, pin} — send money to a saved bank."""
     permission_classes = [IsAuthenticated, IsVerified]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent
     def post(self, request):
         s = WithdrawSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -186,6 +191,6 @@ class WithdrawalWebhookView(APIView):
         data = payload.get("data", {}) or {}
         reference = data.get("reference", "")
         if event.startswith("transfer.") and reference:
-            transfer_status = event.split(".", 1)[1]      # success / failed / reversed
-            WithdrawalService.apply_transfer_status(reference, transfer_status, raw=payload)
+            # Re-check with the gateway; the body's status is never trusted.
+            WithdrawalService.on_transfer_webhook(reference)
         return Response({"status": "ok"})

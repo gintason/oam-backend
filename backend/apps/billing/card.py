@@ -40,6 +40,8 @@ from apps.payments.services import FundingService
 
 from .models import BillOrder
 from .services import BillingError, BillingService, service_fee
+from apps.common.idempotency import idempotent
+from apps.common.throttles import LookupThrottle, MoneyThrottle
 
 
 DELIVERING = "delivering"      # marker: a purchase for this checkout is under way
@@ -296,7 +298,9 @@ class CardCheckoutSerializer(serializers.ModelSerializer):
 class CardPurchaseStartView(APIView):
     """POST /billing/purchase/card/ — pay for a service with a card."""
     permission_classes = [IsAuthenticated, IsVerified]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent
     def post(self, request):
         s = CardCheckoutStartSerializer(data=request.data)
         s.is_valid(raise_exception=True)

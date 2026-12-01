@@ -10,6 +10,8 @@ from .models import AirtimeTopup
 from .serializers import AirtimeTopupSerializer, BuySerializer, QuoteSerializer
 from .services import ReloadlyClient, ReloadlyError
 from .topup import AirtimeTopupService
+from apps.common.idempotency import idempotent
+from apps.common.throttles import LookupThrottle, MoneyThrottle
 
 
 COUNTRIES_TTL = 12 * 60 * 60
@@ -87,7 +89,9 @@ class QuoteView(APIView):
 
 class BuyView(APIView):
     permission_classes = [IsVerified]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent
     def post(self, request):
         s = BuySerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -108,11 +112,10 @@ class BuyView(APIView):
                     callback_url=(request.data.get("callback_url") or "").strip(),
                     currency=d.get("currency", "NGN"),
                 )
-            except Exception as exc:  # noqa: BLE001
-                return Response(
-                    {"detail": "Couldn't start card payment.", "error": str(exc)},
-                    status=502,
-                )
+            except Exception:  # noqa: BLE001 — details go to the log, not the customer
+                import logging
+                logging.getLogger(__name__).exception("reloadly card start failed")
+                return Response({"detail": "Couldn't start card payment. Please try again."}, status=502)
             return Response({
                 "topup": AirtimeTopupSerializer(topup).data,
                 "authorization_url": url,
