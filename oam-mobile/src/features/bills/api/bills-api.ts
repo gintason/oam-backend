@@ -1,4 +1,5 @@
 import { api } from "@/shared/api";
+import { askPin } from "@/features/wallet/model/pin-gate";
 import type { Biller, BillOrder, CardCheckout, EpinStock, Plan, VerifyResponse } from "@/entities/billing";
 
 export type PurchaseInput = {
@@ -64,12 +65,17 @@ export const billsApi = {
   verifyCustomer: (input: VerifyInput) =>
     api.post<VerifyResponse>("/billing/verify-customer/", { country: "NG", ...input }).then((r) => r.data),
 
-  purchase: (input: PurchaseInput) =>
-    api.post<BillOrder>("/billing/purchase/", { currency: "NGN", country: "NG", ...input }).then((r) => r.data)
-      .catch((err) => recoverOrder(input.category, input.recipient, err)),
-  fundBetting: (input: { code: string; customer_id: string; amount: number | string; verification_id: string }) =>
-    api.post<BillOrder>("/billing/betting/fund/", { currency: "NGN", country: "NG", ...input }).then((r) => r.data)
-      .catch((err) => recoverOrder("betting", input.customer_id, err)),
+  // Wallet payments ask for the transaction PIN first (card payments don't).
+  purchase: async (input: PurchaseInput) => {
+    const pin = await askPin();
+    return api.post<BillOrder>("/billing/purchase/", { currency: "NGN", country: "NG", ...input, pin }).then((r) => r.data)
+      .catch((err) => recoverOrder(input.category, input.recipient, err));
+  },
+  fundBetting: async (input: { code: string; customer_id: string; amount: number | string; verification_id: string }) => {
+    const pin = await askPin();
+    return api.post<BillOrder>("/billing/betting/fund/", { currency: "NGN", country: "NG", ...input, pin }).then((r) => r.data)
+      .catch((err) => recoverOrder("betting", input.customer_id, err));
+  },
 
   cardStart: (input: PurchaseInput) =>
     api.post<{ authorization_url: string; reference: string }>("/billing/purchase/card/", { currency: "NGN", country: "NG", ...input }).then((r) => r.data),

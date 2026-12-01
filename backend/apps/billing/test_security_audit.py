@@ -119,3 +119,28 @@ class MoreGuardTests(TestCase):
         with mock.patch("apps.billing.services.ProviderFactory.get", return_value=vtu):
             after = BillingService.refund_if_unreached(o)
         self.assertEqual(after.status, "processing")
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class BillPinTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(email="p@oam.test", password="x-Pass-12345", is_verified=True)
+        self.api = APIClient(); self.api.force_authenticate(self.user)
+        self.body = {"category": "airtime", "code": "MTN", "recipient": "0803", "amount": "100"}
+
+    def post(self, **extra):
+        return self.api.post("/api/v1/billing/purchase/", {**self.body, **extra}, format="json")
+
+    def test_rollout_mode_allows_missing_pin_but_checks_a_sent_one(self):
+        self.user.set_transaction_pin("1234"); self.user.save()
+        r = self.post(pin="9999")
+        self.assertEqual((r.status_code, r.json().get("reason")), (400, "invalid_pin"))
+        self.assertNotIn(self.post().json().get("reason"), ("pin_required", "invalid_pin"))
+
+    @override_settings(BILL_PIN_REQUIRED=True)
+    def test_required_mode(self):
+        self.assertEqual(self.post(pin="1234").json().get("reason"), "pin_not_set")
+        self.user.set_transaction_pin("1234"); self.user.save()
+        self.assertEqual(self.post().json().get("reason"), "pin_required")
+        self.assertEqual(self.post(pin="0000").json().get("reason"), "invalid_pin")
+        self.assertNotIn(self.post(pin="1234").json().get("reason"), ("pin_required", "invalid_pin", "pin_not_set"))
