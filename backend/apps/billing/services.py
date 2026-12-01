@@ -255,8 +255,8 @@ class BillingService:
         return lister("data", code) if lister else []
 
     @staticmethod
-    def purchase_data(*, user, country, code, recipient, variation_id, currency="NGN") -> BillOrder:
-        """Price is looked up SERVER-SIDE from the live catalog (tamper-proof)."""
+    def _data_plan(country, code, variation_id):
+        BillingService._resolve_biller(country, "data", code)
         provider = ProviderFactory.get("vtu")
         lister = getattr(provider, "list_variations", None)
         variations = lister("data", code) if lister else []
@@ -269,6 +269,16 @@ class BillingService:
             raise BillingError("Could not determine the price of this data plan.")
         if amount <= 0:
             raise BillingError("Invalid data plan price.")
+        return match, amount
+
+    @staticmethod
+    def data_plan_price(country, code, variation_id) -> Decimal:
+        return BillingService._data_plan(country, code, variation_id)[1]
+
+    @staticmethod
+    def purchase_data(*, user, country, code, recipient, variation_id, currency="NGN") -> BillOrder:
+        """Price is looked up SERVER-SIDE from the live catalog (tamper-proof)."""
+        match, amount = BillingService._data_plan(country, code, variation_id)
         # our cost to VTU (reseller price) -> becomes the capture cost, so the
         # retail/reseller spread is booked as OAM revenue.
         expected_cost = None
@@ -546,8 +556,14 @@ class BillingService:
         order.save(update_fields=["metadata", "updated_at"])
         return BillingService.execute(order)
 
+    # Categories whose price comes from the provider's catalog. The generic
+    # purchase() takes a client amount, so it must never be used for these.
+    CATALOG_PRICED = ("data", "cable", "education", "epin")
+
     @staticmethod
     def purchase(**kwargs) -> BillOrder:
+        if kwargs.get("category") in BillingService.CATALOG_PRICED:
+            raise BillingError("This service can't be bought with a custom amount.")
         return BillingService.execute(BillingService.create_and_hold(**kwargs))
 
     # ---------------- resolve pending (requery / webhook) ----------------
