@@ -66,3 +66,37 @@ class CardDataPriceTests(TestCase):
                 BillingService.purchase(user=self.user, country="NG", category=cat, code="AIRTEL",
                                         recipient="09118347827", amount=Decimal("100"), plan_code="airtel-big")
         self.assertEqual(self.vtu.requests, [])
+
+
+class GuardTests(TestCase):
+    def setUp(self):
+        Biller.objects.create(country="NG", category="airtime", code="MTN", name="MTN")
+        self.user = get_user_model().objects.create_user(email="g@oam.test", password="x-Pass-12345", is_verified=True)
+        self.wallet = WalletService.get_or_create_wallet(self.user, "NGN")
+        WalletService.credit(self.wallet, Decimal("10000"), description="fund")
+
+    def test_velocity_limit(self):
+        from django.test import override_settings
+        with override_settings(BILL_MAX_ORDERS_PER_HOUR=2, BILL_MAX_ORDERS_PER_DAY=0):
+            for _ in range(2):
+                BillingService.create_and_hold(user=self.user, country="NG", category="airtime",
+                                               code="MTN", recipient="0803", amount=Decimal("100"))
+            with self.assertRaises(BillingError):
+                BillingService.create_and_hold(user=self.user, country="NG", category="airtime",
+                                               code="MTN", recipient="0803", amount=Decimal("100"))
+
+    def test_sold_below_cost_freezes_buyer(self):
+        o = BillingService.create_and_hold(user=self.user, country="NG", category="airtime",
+                                           code="MTN", recipient="0803", amount=Decimal("100"))
+        with self.captureOnCommitCallbacks(execute=True):
+            BillingService._apply(o, TxnStatus.SUCCESS, {"data": {"amount_charged": "5820"}})
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_active)
+
+    def test_normal_sale_does_not_freeze(self):
+        o = BillingService.create_and_hold(user=self.user, country="NG", category="airtime",
+                                           code="MTN", recipient="0803", amount=Decimal("100"))
+        with self.captureOnCommitCallbacks(execute=True):
+            BillingService._apply(o, TxnStatus.SUCCESS, {"data": {"amount_charged": "97"}})
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.is_active)
