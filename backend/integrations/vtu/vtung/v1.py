@@ -23,6 +23,8 @@ COMPATIBILITY
 """
 from __future__ import annotations
 
+from decimal import Decimal
+
 import requests
 
 from integrations.base.dto import StatusResult, TxnStatus, VTUResult
@@ -113,6 +115,21 @@ def _as_pins(value) -> list:
     return out
 
 
+def _charged(txn: dict):
+    """VTU.ng's charge for this transaction, as a plain number string, or None."""
+    for key in ("amount_charged", "total_amount", "amount"):
+        v = txn.get(key)
+        if isinstance(v, dict):
+            v = v.get("raw") if v.get("raw") is not None else v.get("value")
+        if v in (None, ""):
+            continue
+        try:
+            return str(Decimal(str(v).replace(",", "")))
+        except Exception:
+            continue
+    return None
+
+
 def _legacy_raw(body: dict) -> dict:
     """Present a v1 body in the shape billing code already reads."""
     txn = _txn_from(body)
@@ -129,6 +146,9 @@ def _legacy_raw(body: dict) -> dict:
         # Education: [{"serial", "pin"}]; ePIN: [{"id","network","denomination","pieces_count","image_url",...}]
         "pins": _as_pins(txn.get("education_exam_pins")),
         "epin_cards": txn.get("epin_cards") or [],
+        # What VTU.ng actually charged us -> booked as cost; drives the
+        # "sold below cost" alarm.
+        "amount_charged": _charged(txn),
     }
     return {"data": {k: v for k, v in data.items() if v not in (None, "")},
             "message": body.get("message", "") if isinstance(body, dict) else "",
