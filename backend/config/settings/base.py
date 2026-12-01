@@ -569,6 +569,9 @@ DELIVERIES_CRON_SECRET = env("DELIVERIES_CRON_SECRET", default="")
 # Anti-abuse: most bill purchases one (non-staff) account may make. 0 = no limit.
 BILL_MAX_ORDERS_PER_HOUR = env.int("BILL_MAX_ORDERS_PER_HOUR", default=10)
 BILL_MAX_ORDERS_PER_DAY = env.int("BILL_MAX_ORDERS_PER_DAY", default=30)
+# New accounts (first N days) may spend at most this much on bills per day. 0 = off.
+BILL_NEW_ACCOUNT_DAYS = env.int("BILL_NEW_ACCOUNT_DAYS", default=3)
+BILL_NEW_ACCOUNT_DAILY_LIMIT = env.int("BILL_NEW_ACCOUNT_DAILY_LIMIT", default=50000)
 
 BILL_SERVICE_FEES = {
     "cable": env.int("CABLE_SERVICE_FEE", default=50),

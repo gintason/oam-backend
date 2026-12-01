@@ -7,4 +7,5 @@ PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # faster t
 
 BILL_MAX_ORDERS_PER_HOUR = 0              # limits tested explicitly
 BILL_MAX_ORDERS_PER_DAY = 0
+BILL_NEW_ACCOUNT_DAILY_LIMIT = 0
 BILL_CONFIRM_WAIT_SECONDS = 0            # no quick-confirm sleeps in tests

@@ -87,7 +87,7 @@ class BillingService:
             # currency's wallet would let 1 unit of anything buy ₦1.
             raise BillingError("Bills can only be paid in naira (NGN).")
         biller = BillingService._resolve_biller(country, category, code)
-        BillingService._check_velocity(user)
+        BillingService._check_velocity(user, amount)
         wallet = WalletService.get_or_create_wallet(user, currency)
         with transaction.atomic():
             order = BillOrder.objects.create(
@@ -107,7 +107,7 @@ class BillingService:
         return order
 
     @staticmethod
-    def _check_velocity(user):
+    def _check_velocity(user, amount=Decimal("0")):
         """Stop one account buying bills non-stop (abuse / a hijacked account).
         Limits come from settings; staff are exempt."""
         from datetime import timedelta
@@ -124,6 +124,20 @@ class BillingService:
         if per_day and mine.filter(created_at__gte=now - timedelta(days=1)).count() >= per_day:
             raise BillingError("You've reached today's purchase limit. Please try again tomorrow "
                                "or contact support to raise it.")
+        # Brand-new accounts are where stolen-card fraud happens (fund with a
+        # stolen card, turn it into airtime at once, chargeback later). Cap
+        # what a new account can spend on bills per day.
+        new_days = int(getattr(dj, "BILL_NEW_ACCOUNT_DAYS", 3))
+        new_cap = Decimal(str(getattr(dj, "BILL_NEW_ACCOUNT_DAILY_LIMIT", 50000)))
+        joined = getattr(user, "date_joined", None)
+        if new_days and new_cap > 0 and joined and joined > now - timedelta(days=new_days):
+            from django.db.models import Sum
+            spent = (mine.filter(created_at__gte=now - timedelta(days=1))
+                         .exclude(status__in=["failed", "reversed"])
+                         .aggregate(s=Sum("amount"))["s"] or Decimal("0"))
+            if spent + Decimal(str(amount or 0)) > new_cap:
+                raise BillingError(f"New accounts can spend up to ₦{new_cap:,.0f} a day on bills for the "
+                                   f"first {new_days} days. Please try a smaller amount or contact support.")
 
     @staticmethod
     def _loss_alarm(order, cost):
@@ -210,8 +224,18 @@ class BillingService:
         if order.created_at > timezone.now() - timedelta(minutes=BillingService.UNREACHED_AFTER_MINUTES):
             return order
         ref = (order.provider_reference or "").strip()
-        if ref and not re.match(r"^BILL\d", ref):
-            return order                                    # old-system order
+        if ref:
+            # VTU.ng acknowledged this order (gave us its reference). A later
+            # "not found" is then suspicious, not proof it never arrived:
+            # settle only on a definite answer, never auto-refund.
+            if not re.match(r"^BILL\d", ref):
+                return order                                # old-system order
+            try:
+                result = ProviderFactory.get("vtu").get_status(order.reference)
+            except Exception:                               # noqa: BLE001 — retry later / staff check
+                return order
+            return BillingService._apply(order, result.status, result.raw,
+                                         provider_reference=result.provider_reference or None)
         provider = ProviderFactory.get("vtu")
         if not getattr(provider, "v1", None):
             return order                                    # only the v1 API can say "not found"

@@ -290,12 +290,13 @@ def _reported_paid(provider: str, d: dict):
     the customer, `requested_amount` is the original amount before fees.
     Flutterwave reports major units (`amount`; `charged_amount` includes fees).
     """
+    # Use what was ACTUALLY taken from the customer, never the amount that was
+    # merely requested: a part-paid bank transfer must not credit in full.
     if (provider or "").lower() == "paystack":
-        req, amt = _to_decimal(d.get("requested_amount")), _to_decimal(d.get("amount"))
-        vals = [v / 100 for v in (req, amt) if v]
-        return max(vals) if vals else None
-    vals = [v for v in (_to_decimal(d.get("amount")), _to_decimal(d.get("charged_amount"))) if v]
-    return max(vals) if vals else None
+        amt = _to_decimal(d.get("amount"))            # kobo actually charged
+        return amt / 100 if amt else None
+    charged = _to_decimal(d.get("charged_amount"))
+    return charged if charged else _to_decimal(d.get("amount"))
 
 
 class WebhookService:
