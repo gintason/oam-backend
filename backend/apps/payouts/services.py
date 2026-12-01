@@ -263,6 +263,8 @@ class WithdrawalService:
 
     @staticmethod
     def withdraw(*, user, bank_account, amount, currency="NGN", fee=None) -> WithdrawalOrder:
+        if str(currency or "").upper() != "NGN":
+            raise WithdrawalError("Withdrawals are paid in naira (NGN) only.")
         order = WithdrawalService.create_and_hold(
             user=user, bank_account=bank_account, amount=amount, currency=currency, fee=fee)
         # First come, first paid: while others are waiting, join the queue and
