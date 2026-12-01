@@ -42,6 +42,9 @@ from .models import BillOrder
 from .services import BillingError, BillingService, service_fee
 
 
+DELIVERING = "delivering"      # marker: a purchase for this checkout is under way
+
+
 class CardCheckout(TimeStampedModel):
     """A service purchase the user chose to pay for by card."""
 
@@ -192,9 +195,13 @@ class CardCheckoutService:
                       .filter(pk=checkout.pk).first())
             if locked is None or locked.status == CardCheckout.Status.DELIVERED:
                 return locked or checkout
-            # mark as claimed so a concurrent call doesn't double-purchase
+            # Already bought (maybe still processing at VTU.ng) or another call
+            # is buying it right now: never buy a second time.
+            if locked.bill_order_id or locked.failure_reason == DELIVERING:
+                return locked
             locked.status = CardCheckout.Status.PAYMENT_RECEIVED
-            locked.save(update_fields=["status", "updated_at"])
+            locked.failure_reason = DELIVERING
+            locked.save(update_fields=["status", "failure_reason", "updated_at"])
 
         try:
             order = CardCheckoutService._purchase_for(locked)
@@ -204,6 +211,7 @@ class CardCheckoutService:
             return locked
 
         locked.bill_order = order
+        locked.failure_reason = ""
         locked.status = (
             CardCheckout.Status.DELIVERED
             if order.status == BillOrder.Status.SUCCESS

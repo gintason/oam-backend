@@ -65,3 +65,57 @@ class BusFareTests(TestCase):
             with self.assertRaises(TravuError):
                 BusBookingService.server_fare(departure_state="LAGOS", destination_state="ABUJA",
                                               trip_date="2026-12-20", trip_id="GONE", seats=["5"])
+
+
+class MoreGuardTests(TestCase):
+    def setUp(self):
+        Biller.objects.create(country="NG", category="airtime", code="MTN", name="MTN")
+        self.user = get_user_model().objects.create_user(email="m@oam.test", password="x-Pass-12345", is_verified=True)
+        self.wallet = WalletService.get_or_create_wallet(self.user, "NGN")
+        WalletService.credit(self.wallet, Decimal("200000"), description="fund")
+
+    def test_new_account_daily_cap(self):
+        with override_settings(BILL_NEW_ACCOUNT_DAILY_LIMIT=50000, BILL_NEW_ACCOUNT_DAYS=3):
+            BillingService.create_and_hold(user=self.user, country="NG", category="airtime", code="MTN",
+                                           recipient="0803", amount=Decimal("40000"))
+            with self.assertRaises(BillingError):
+                BillingService.create_and_hold(user=self.user, country="NG", category="airtime", code="MTN",
+                                               recipient="0803", amount=Decimal("20000"))
+
+    def test_part_paid_funding_is_not_credited_in_full(self):
+        from apps.payments.services import _reported_paid
+        self.assertEqual(_reported_paid("flutterwave", {"amount": 6000, "charged_amount": 100}), Decimal("100"))
+        self.assertEqual(_reported_paid("paystack", {"amount": 10000, "requested_amount": 600000}), Decimal("100"))
+
+    def test_card_checkout_is_never_delivered_twice(self):
+        from apps.billing.card import CardCheckout, CardCheckoutService
+        c = CardCheckout.objects.create(user=self.user, category="airtime", code="MTN", recipient="0803",
+                                        amount=Decimal("100"), funding_reference="F1")
+        calls = []
+
+        def fake(checkout):
+            calls.append(1)
+            from apps.billing.models import BillOrder
+            return BillOrder.objects.create(user=self.user, biller=Biller.objects.filter(code="MTN", category="airtime").first(), category="airtime",
+                                            recipient="0803", amount=Decimal("100"), reference=f"B{len(calls)}",
+                                            status="processing")
+        with mock.patch.object(CardCheckoutService, "_purchase_for", side_effect=fake):
+            first = CardCheckoutService.deliver(c)
+            self.assertIsNotNone(first.bill_order_id, first.failure_reason)
+            CardCheckoutService.deliver(c)        # status screen polls again while VTU is processing
+        self.assertEqual(len(calls), 1)
+
+    def test_acknowledged_order_is_not_auto_refunded_on_not_found(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.billing.models import BillOrder
+        from integrations.base.exceptions import ProviderNotFound
+        o = BillingService.create_and_hold(user=self.user, country="NG", category="airtime", code="MTN",
+                                           recipient="0803", amount=Decimal("100"))
+        BillOrder.objects.filter(pk=o.pk).update(provider_reference="BILL202612010001",
+                                                 created_at=timezone.now() - timedelta(hours=1))
+        o.refresh_from_db()
+        vtu = mock.Mock(v1=True); vtu.get_status.side_effect = ProviderNotFound("vtung", "404")
+        with mock.patch("apps.billing.services.ProviderFactory.get", return_value=vtu):
+            after = BillingService.refund_if_unreached(o)
+        self.assertEqual(after.status, "processing")
