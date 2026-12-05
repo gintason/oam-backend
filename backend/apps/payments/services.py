@@ -159,7 +159,21 @@ class FundingService:
         status_val = verified_status
         if status_val is None:
             gateway = ProviderFactory.get("payments", txn.provider)
-            result = gateway.verify_charge(txn.provider_reference or reference)
+            try:
+                result = gateway.verify_charge(txn.provider_reference or reference)
+            except Exception as exc:  # noqa: BLE001
+                if not _gateway_has_no_such_charge(exc):
+                    raise
+                # The customer opened the checkout but never paid. After a day,
+                # close it, so abandoned checkouts don't crowd out real payments
+                # in the re-checks. (`reconcile_payments --include-failed` can
+                # still re-check them.)
+                if txn.created_at < timezone.now() - ABANDONED_AFTER:
+                    txn.status = ServiceTransaction.Status.FAILED
+                    txn.response_payload = {**(txn.response_payload or {}),
+                                            "settle": {"abandoned": True, "gateway": str(exc)[:200]}}
+                    txn.save(update_fields=["status", "response_payload", "updated_at"])
+                return txn
             status_val, raw = result.status, result.raw
 
         # Cross-check amount + currency when the gateway reported success.
@@ -237,7 +251,51 @@ class FundingService:
         return txn
 
 
-def reconcile_user_funding(user, *, max_age_hours=72, min_age_seconds=20, limit=3, every_seconds=60) -> int:
+from datetime import timedelta as _td
+
+ABANDONED_AFTER = _td(hours=24)
+
+
+def _gateway_has_no_such_charge(exc) -> bool:
+    """The gateway says this checkout never became a payment (opened, not paid)."""
+    text = f"{exc} {getattr(exc, 'raw', '')}".lower()
+    return any(s in text for s in ("no transaction was found", "transaction reference not found",
+                                   "transaction not found"))
+
+
+def reconcile_pending_funding(*, limit=40, max_age_days=30, min_age_minutes=3) -> dict:
+    """
+    Scheduled safety net (called by the queue-run endpoint): re-check recent
+    unconfirmed top-ups with the gateway, NEWEST first, and credit any that were
+    paid. Abandoned checkouts are closed by settle() after a day, so they don't
+    pile up. Idempotent; never raises.
+    """
+    from datetime import timedelta
+    S = ServiceTransaction.Status
+    now = timezone.now()
+    refs = list(ServiceTransaction.objects.filter(
+        service_type=ServiceTransaction.Service.WALLET_FUND,
+        status__in=[S.PENDING, S.PROCESSING],
+        created_at__gte=now - timedelta(days=max_age_days),
+        created_at__lte=now - timedelta(minutes=min_age_minutes),
+    ).order_by("-created_at").values_list("internal_reference", flat=True)[:limit])
+    stats = {"checked": 0, "credited": 0, "closed": 0}
+    for ref in refs:
+        stats["checked"] += 1
+        try:
+            txn = FundingService.settle(ref)
+        except Exception:                            # noqa: BLE001
+            logger.warning("funding sweep: could not verify %s", ref, exc_info=True)
+            continue
+        if txn is not None and txn.status == S.SUCCESS:
+            stats["credited"] += 1
+            logger.info("funding sweep: credited %s", ref)
+        elif txn is not None and txn.status == S.FAILED:
+            stats["closed"] += 1
+    return stats
+
+
+def reconcile_user_funding(user, *, max_age_hours=24 * 30, min_age_seconds=20, limit=10, every_seconds=60) -> int:
     """
     Re-check this user's unconfirmed wallet top-ups with the gateway and credit
     any that were paid. Called when the user opens their wallet, so a payment
