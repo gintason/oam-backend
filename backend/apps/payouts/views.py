@@ -159,7 +159,9 @@ class ProcessQueueView(APIView):
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         synced = WithdrawalService.sync_processing()
         stats = WithdrawalService.process_queue()
-        return Response({"status": "ok", **stats, "synced": synced})
+        from apps.payments.services import reconcile_pending_funding
+        funding = reconcile_pending_funding()       # top-ups paid but not yet credited
+        return Response({"status": "ok", **stats, "synced": synced, "funding": funding})
 
     get = post   # simple pingers often only do GET
 
