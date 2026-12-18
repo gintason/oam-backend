@@ -17,6 +17,7 @@ import { useDebounced } from "../../hooks/useDebounced";
 import { useWithdrawalPoll } from "../../hooks/useWithdrawalPoll";
 import { TransferConfirming } from "../../components/TransferConfirming";
 import { useTranslation } from "react-i18next";
+import { ForgotPinLink } from "../../components/ForgotPin";
 
 /** Withdraw wallet funds to a Nigerian bank account. */
 export default function Withdraw() {
@@ -297,6 +298,7 @@ export default function Withdraw() {
                     placeholder={t("withdraw.pinPlaceholder")}
                     className="h-12 w-full rounded-[11px] border border-hairline bg-paper px-3.5 text-[15px] tracking-[0.3em] text-ink outline-none transition focus:border-brand-green focus:ring-[3px] focus:ring-brand-green/10"
                   />
+                  <ForgotPinLink onDone={(p) => setPin(p)} />
                 </div>
               )}
 

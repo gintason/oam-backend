@@ -65,4 +65,8 @@ export const payoutsApi = {
   getPinStatus: () => api.get<{ has_pin: boolean }>("/wallet/pin/").then((r) => r.data),
   setPin: (input: { pin: string; password?: string; current_pin?: string }) =>
     api.post<{ has_pin: boolean }>("/wallet/pin/", input).then((r) => r.data),
+  /** Forgot PIN: email a code, then set a new PIN with it. */
+  pinResetRequest: () => api.post<{ sent_to: string }>("/wallet/pin/reset/request/", {}).then((r) => r.data),
+  pinResetConfirm: (input: { code: string; pin: string }) =>
+    api.post<{ has_pin: boolean }>("/wallet/pin/reset/confirm/", input).then((r) => r.data),
 };

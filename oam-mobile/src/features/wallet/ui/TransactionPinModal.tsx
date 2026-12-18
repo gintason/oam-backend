@@ -29,9 +29,10 @@ export function TransactionPinModal({
   const [pin, setPin] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [forgot, setForgot] = useState(false);
 
   useEffect(() => {
-    if (!visible) { setPassword(""); setPin(""); setConfirm(""); setError(null); }
+    if (!visible) { setPassword(""); setPin(""); setConfirm(""); setError(null); setForgot(false); }
   }, [visible]);
 
   const createPin = useMutation({
@@ -65,6 +66,8 @@ export function TransactionPinModal({
 
             {status.isLoading ? (
               <ActivityIndicator color={colors.brand.green} style={{ marginVertical: 30 }} />
+            ) : forgot ? (
+              <ForgotPin onBack={() => setForgot(false)} onDone={(newPin) => { setForgot(false); onConfirm(newPin); }} />
             ) : (
               <>
                 <Text variant="heading">{hasPin ? t("pin.enterTitle", "Enter your transaction PIN") : t("pin.setTitle", "Create a transaction PIN")}</Text>
@@ -79,6 +82,11 @@ export function TransactionPinModal({
 
                 <Input label={hasPin ? t("pin.pinLabel", "Transaction PIN") : t("pin.newPinLabel", "New PIN (4–6 digits)")}
                        value={pin} onChangeText={(v) => setPin(onlyDigits(v))} secureTextEntry keyboardType="number-pad" placeholder="••••" />
+                {hasPin ? (
+                  <Pressable onPress={() => { setError(null); setForgot(true); }} hitSlop={8} style={{ alignSelf: "flex-end", marginTop: -4, marginBottom: 10 }}>
+                    <Text variant="label" color="green">{t("pin.forgot", "Forgot PIN?")}</Text>
+                  </Pressable>
+                ) : null}
 
                 {!hasPin ? (
                   <Input label={t("pin.confirmLabel", "Confirm PIN")} value={confirm} onChangeText={(v) => setConfirm(onlyDigits(v))} secureTextEntry keyboardType="number-pad" placeholder="••••" />
@@ -96,5 +104,64 @@ export function TransactionPinModal({
         </View>
       </KeyboardAware>
     </Modal>
+  );
+}
+
+
+/** Forgot PIN: email a code, then choose a new PIN. Hands the new PIN back so the payment can continue. */
+function ForgotPin({ onBack, onDone }: { onBack: () => void; onDone: (pin: string) => void }) {
+  const { t } = useTranslation();
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [pin, setPin] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const digits = (v: string, n: number) => v.replace(/[^\d]/g, "").slice(0, n);
+
+  const send = useMutation({
+    mutationFn: payoutsApi.pinResetRequest,
+    onSuccess: (r) => { setSentTo(r.sent_to); setError(null); },
+    onError: (err) => setError(apiErrorMessage(err, t("pin.reset.errSend", "Couldn't send the code. Please try again."))),
+  });
+  const save = useMutation({
+    mutationFn: () => payoutsApi.pinResetConfirm({ code, pin }),
+    onSuccess: () => onDone(pin),
+    onError: (err) => setError(apiErrorMessage(err, t("pin.reset.errSave", "Couldn't reset your PIN. Please try again."))),
+  });
+
+  function submit() {
+    setError(null);
+    if (code.length < 4) return setError(t("pin.reset.errCode", "Enter the code from the email."));
+    if (!/^\d{4,6}$/.test(pin)) return setError(t("pin.errLen", "PIN must be 4–6 digits."));
+    if (pin !== confirm) return setError(t("pin.errMatch", "PINs don't match."));
+    save.mutate();
+  }
+
+  return (
+    <>
+      <Text variant="heading">{t("pin.reset.title", "Reset your PIN")}</Text>
+      <Text variant="body" color="muted" style={{ marginTop: 6, marginBottom: 14 }}>
+        {sentTo
+          ? t("pin.reset.sent", "We emailed a 6-digit code to {{email}}. Enter it below with your new PIN.", { email: sentTo })
+          : t("pin.reset.body", "We'll email a code to your account's email address to confirm it's you.")}
+      </Text>
+      {error ? <View style={{ borderRadius: 10, borderWidth: 1, borderColor: "rgba(159,18,57,0.3)", backgroundColor: "rgba(159,18,57,0.05)", paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12 }}><Text variant="caption" color="danger">{error}</Text></View> : null}
+      {!sentTo ? (
+        <Button title={t("pin.reset.sendBtn", "Email me a code")} onPress={() => send.mutate()} loading={send.isPending} />
+      ) : (
+        <>
+          <Input label={t("pin.reset.codeLabel", "Code from the email")} value={code} onChangeText={(v) => setCode(digits(v, 8))} keyboardType="number-pad" placeholder="123456" />
+          <Input label={t("pin.newPinLabel", "New PIN (4–6 digits)")} value={pin} onChangeText={(v) => setPin(digits(v, 6))} secureTextEntry keyboardType="number-pad" placeholder="••••" />
+          <Input label={t("pin.confirmLabel", "Confirm PIN")} value={confirm} onChangeText={(v) => setConfirm(digits(v, 6))} secureTextEntry keyboardType="number-pad" placeholder="••••" />
+          <Button title={t("pin.reset.saveBtn", "Save new PIN")} onPress={submit} loading={save.isPending} style={{ marginTop: 6 }} />
+          <Pressable onPress={() => send.mutate()} hitSlop={8} style={{ alignSelf: "center", marginTop: 12 }}>
+            <Text variant="label" color="green">{t("pin.reset.resend", "Send a new code")}</Text>
+          </Pressable>
+        </>
+      )}
+      <Pressable onPress={onBack} hitSlop={8} style={{ alignSelf: "center", marginTop: 12 }}>
+        <Text variant="label" color="muted">{t("pin.reset.back", "Back")}</Text>
+      </Pressable>
+    </>
   );
 }

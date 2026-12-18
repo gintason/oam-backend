@@ -4,6 +4,7 @@ import { Lock, X } from "lucide-react";
 import { walletApi } from "../services/wallet";
 import { apiErrorMessage } from "../lib/api";
 import { cancelledError, registerPinGate } from "../lib/pinGate";
+import { ForgotPinForm } from "./ForgotPin";
 
 const input =
   "h-11 w-full rounded-[10px] border border-hairline bg-paper px-3 text-[14px] text-ink outline-none focus:border-brand-green";
@@ -19,11 +20,12 @@ export default function PinGate() {
   const [pin, setPin] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [forgot, setForgot] = useState(false);
 
   useEffect(() => registerPinGate((req) => {
     pending.current?.reject(cancelledError());
     pending.current = req;
-    setPassword(""); setPin(""); setConfirm(""); setError(null);
+    setPassword(""); setPin(""); setConfirm(""); setError(null); setForgot(false);
     setOpen(true);
   }), []);
 
@@ -61,6 +63,15 @@ export default function PinGate() {
   }
 
   if (!open) return null;
+  if (forgot) {
+    return (
+      <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true">
+        <div className="w-full max-w-sm rounded-2xl bg-paper p-5 shadow-xl">
+          <ForgotPinForm onCancel={() => setForgot(false)} onDone={(p) => { status.refetch(); finish(p); }} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true">
       <form onSubmit={submit} className="w-full max-w-sm rounded-2xl bg-paper p-5 shadow-xl">
@@ -103,6 +114,10 @@ export default function PinGate() {
             <input autoFocus type="password" inputMode="numeric" maxLength={6} value={pin} aria-label="Transaction PIN"
                    onChange={(e) => setPin(digits(e.target.value))}
                    className={`${input} mt-3 text-center text-[18px] tracking-[0.5em]`} />
+            <button type="button" onClick={() => { setError(null); setForgot(true); }}
+                    className="mt-2 text-[12.5px] font-medium text-brand-green hover:underline">
+              Forgot PIN?
+            </button>
           </>
         )}
 

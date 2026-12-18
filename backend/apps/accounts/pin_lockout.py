@@ -34,6 +34,12 @@ def ensure_not_locked(user_id) -> None:
         )
 
 
+def clear(user_id) -> None:
+    """Forget wrong attempts and lift a lock (after a verified PIN reset)."""
+    cache.delete(_fails_key(user_id))
+    cache.delete(_lock_key(user_id))
+
+
 def record_result(user_id, ok: bool) -> None:
     if ok:
         cache.delete(_fails_key(user_id))

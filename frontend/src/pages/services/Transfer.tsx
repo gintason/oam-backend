@@ -17,6 +17,7 @@ import { useDebounced } from "../../hooks/useDebounced";
 import { useWithdrawalPoll } from "../../hooks/useWithdrawalPoll";
 import { TransferConfirming } from "../../components/TransferConfirming";
 import { useTranslation } from "react-i18next";
+import { ForgotPinLink } from "../../components/ForgotPin";
 
 /** Withdraw wallet funds to a Nigerian bank account. */
 export default function Transfer() {
@@ -274,6 +275,7 @@ export default function Transfer() {
               <div className="mt-4">
                 <label htmlFor="wpin" className="mb-1.5 block text-[12.5px] font-semibold text-ink">{t("withdraw.pinLabel")}</label>
                 <input id="wpin" type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/[^\d]/g, ""))} placeholder={t("withdraw.pinPlaceholder")} className="h-12 w-full rounded-[11px] border border-hairline bg-paper px-3.5 text-[15px] tracking-[0.3em] text-ink outline-none transition focus:border-brand-green focus:ring-[3px] focus:ring-brand-green/10" />
+                <ForgotPinLink onDone={(p) => setPin(p)} />
               </div>
             )}
 
@@ -431,6 +433,7 @@ export default function Transfer() {
                     placeholder={t("withdraw.pinPlaceholder")}
                     className="h-12 w-full rounded-[11px] border border-hairline bg-paper px-3.5 text-[15px] tracking-[0.3em] text-ink outline-none transition focus:border-brand-green focus:ring-[3px] focus:ring-brand-green/10"
                   />
+                  <ForgotPinLink onDone={(p) => setPin(p)} />
                 </div>
               )}
 

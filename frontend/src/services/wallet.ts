@@ -68,6 +68,18 @@ export const walletApi = {
     const { data } = await api.post<{ has_pin: boolean }>("/wallet/pin/", input);
     return data;
   },
+
+  /** Forgot PIN, step 1: email a code to the account's email. */
+  async pinResetRequest(): Promise<{ sent_to: string }> {
+    const { data } = await api.post<{ sent_to: string }>("/wallet/pin/reset/request/", {});
+    return data;
+  },
+
+  /** Forgot PIN, step 2: the emailed code + a new PIN. */
+  async pinResetConfirm(input: { code: string; pin: string }): Promise<{ has_pin: boolean }> {
+    const { data } = await api.post<{ has_pin: boolean }>("/wallet/pin/reset/confirm/", input);
+    return data;
+  },
 };
 
 /** Symbols for native-currency balance display (real money, not converted). */
