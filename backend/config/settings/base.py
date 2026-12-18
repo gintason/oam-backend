@@ -572,6 +572,9 @@ DELIVERIES_PAYMENT_GATEWAY = env("DELIVERIES_PAYMENT_GATEWAY", default="flutterw
 DELIVERIES_CRON_SECRET = env("DELIVERIES_CRON_SECRET", default="")
 
 # Flat OAM service fee added on top of these bills (NGN). Airtime/data have none.
+# Marketplace: days a listing stays up before its seller must renew it.
+MARKETPLACE_LISTING_DAYS = env.int("MARKETPLACE_LISTING_DAYS", default=90)
+
 # Anti-abuse: most bill purchases one (non-staff) account may make. 0 = no limit.
 BILL_MAX_ORDERS_PER_HOUR = env.int("BILL_MAX_ORDERS_PER_HOUR", default=10)
 BILL_MAX_ORDERS_PER_DAY = env.int("BILL_MAX_ORDERS_PER_DAY", default=30)
