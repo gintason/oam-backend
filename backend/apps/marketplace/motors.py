@@ -36,6 +36,7 @@ from rest_framework.views import APIView
 
 from apps.common.models import TimeStampedModel
 
+from .models import listing_lifetime
 from .models import Category, Listing, ListingImage
 
 MOTORS_SLUG = "oam-motors"
@@ -253,7 +254,7 @@ class MotorsInventoryView(APIView):
             contact_whatsapp=(request.data.get("contact_whatsapp") or "").strip(),
             status=getattr(Listing.Status, "ACTIVE", "active"),
             is_featured=True,          # house stock leads the category
-            expires_at=timezone.now() + timezone.timedelta(days=90),
+            expires_at=timezone.now() + listing_lifetime(request.user),   # house stock doesn't expire
         )
 
         VehicleDetail.objects.create(listing=listing, **vehicle)

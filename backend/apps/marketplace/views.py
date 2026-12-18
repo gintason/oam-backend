@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 
 from apps.common.permissions import IsVerified
 
-from .models import Category, Listing, ListingImage, ListingVideo, LISTING_TTL_DAYS, ListingLike, ListingComment
+from .models import Category, Listing, ListingImage, ListingVideo, ListingLike, ListingComment, listing_lifetime
 from .serializers import (
     ListingCommentSerializer,
     CategorySerializer,
@@ -172,7 +172,7 @@ class ListingRenewView(APIView):
         listing = Listing.objects.filter(id=listing_id, seller=request.user).first()
         if listing is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        listing.expires_at = timezone.now() + timedelta(days=LISTING_TTL_DAYS)
+        listing.expires_at = timezone.now() + listing_lifetime(listing.seller)
         listing.status = Listing.Status.ACTIVE
         listing.save(update_fields=["expires_at", "status", "updated_at"])
         return Response(ListingDetailSerializer(listing).data)

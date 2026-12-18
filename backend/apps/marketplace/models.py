@@ -16,7 +16,14 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.common.models import TimeStampedModel
 
-LISTING_TTL_DAYS = 30
+# How long a listing stays up before the seller must renew it (Render env
+# MARKETPLACE_LISTING_DAYS). O.A.M's own (staff) listings never expire.
+LISTING_TTL_DAYS = int(getattr(settings, "MARKETPLACE_LISTING_DAYS", 90) or 90)
+HOUSE_LISTING_DAYS = 365 * 50
+
+
+def listing_lifetime(seller) -> timedelta:
+    return timedelta(days=HOUSE_LISTING_DAYS if getattr(seller, "is_staff", False) else LISTING_TTL_DAYS)
 
 # active-listing limit per tier (None = unlimited)
 TIER_LIMITS = {"free": 3, "premium": 20, "pro": None}
@@ -99,7 +106,7 @@ class Listing(TimeStampedModel):
 
     def save(self, *args, **kwargs):
         if not self.expires_at:
-            self.expires_at = timezone.now() + timedelta(days=LISTING_TTL_DAYS)
+            self.expires_at = timezone.now() + listing_lifetime(self.seller)
         super().save(*args, **kwargs)
 
     @property
