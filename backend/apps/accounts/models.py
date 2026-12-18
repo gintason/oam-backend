@@ -75,6 +75,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     # Used to authorize money-out actions (bank withdrawals/transfers).
     transaction_pin = models.CharField(max_length=128, blank=True, default="")
     pin_set_at = models.DateTimeField(null=True, blank=True)   # security: passwordless PIN cool-down
+    pin_reset_at = models.DateTimeField(null=True, blank=True)  # security: "forgot PIN" cool-down
 
     date_joined = models.DateTimeField(default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -141,6 +142,7 @@ class OTPCode(models.Model):
         SIGNUP = "signup_verification", _("Signup verification")
         PASSWORD_RESET = "password_reset", _("Password reset")
         LOGIN = "login", _("Login")
+        PIN_RESET = "pin_reset", _("Transaction PIN reset")
 
     class Channel(models.TextChoices):
         EMAIL = "email", _("Email")

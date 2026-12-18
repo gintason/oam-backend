@@ -24,6 +24,9 @@ _PURPOSE_COPY = {
     "signup": ("Verify your email", "Use the code below to finish setting up your account."),
     "login": ("Your sign-in code", "Use the code below to sign in."),
     "password_reset": ("Reset your password", "Use the code below to reset your password."),
+    "pin_reset": ("Reset your transaction PIN",
+                  "Use the code below to set a new transaction PIN. If you didn't ask for this, "
+                  "don't share the code with anyone and change your password."),
 }
 
 

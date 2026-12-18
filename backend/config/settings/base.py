@@ -535,6 +535,7 @@ REST_FRAMEWORK = {
         "lookup": env("THROTTLE_LOOKUP", default="30/min"),
         # Signed-out marketplace browsing, per IP.
         "guest_browse": env("THROTTLE_GUEST_BROWSE", default="120/min"),
+        "pin_reset": "5/hour",
     },
 }
 
@@ -591,6 +592,9 @@ NEW_ACCOUNT_TRANSFER_DAILY_LIMIT = env.int("NEW_ACCOUNT_TRANSFER_DAILY_LIMIT", d
 # extra proof, so a hijacked session could set one: hold withdrawals and transfers
 # for this many hours after such a PIN is created. 0 = off.
 PASSWORDLESS_PIN_COOLDOWN_HOURS = env.int("PASSWORDLESS_PIN_COOLDOWN_HOURS", default=12)
+# After "forgot PIN" (email code), withdrawals and transfers wait this long, so a
+# hijacked account can't reset the PIN and cash out at once. Bills still work. 0 = off.
+PIN_RESET_COOLDOWN_HOURS = env.int("PIN_RESET_COOLDOWN_HOURS", default=6)
 # Ask for the transaction PIN on wallet bill payments. False = check it when the
 # app sends one (rollout); set True once every app version sends the PIN.
 BILL_PIN_REQUIRED = env.bool("BILL_PIN_REQUIRED", default=False)

@@ -58,6 +58,14 @@ def outflow_error(user, amount, *, kind: str) -> str | None:
 def pin_cooldown_error(user) -> str | None:
     """Passwordless accounts (Google/Apple sign-in) set their first PIN with no
     extra proof; hold money leaving the account for a while after that."""
+    reset_hours = int(getattr(settings, "PIN_RESET_COOLDOWN_HOURS", 0) or 0)
+    reset_at = getattr(user, "pin_reset_at", None)
+    if reset_hours and reset_at and timezone.now() < reset_at + timedelta(hours=reset_hours):
+        ready = reset_at + timedelta(hours=reset_hours)
+        left = max(1, int((ready - timezone.now()).total_seconds() // 3600) + 1)
+        return (f"For your security, withdrawals and transfers are paused for {reset_hours} hours after a "
+                f"PIN reset. Please try again in about {left} hour{'s' if left != 1 else ''}. "
+                "You can still pay bills.")
     hours = int(getattr(settings, "PASSWORDLESS_PIN_COOLDOWN_HOURS", 0) or 0)
     set_at = getattr(user, "pin_set_at", None)
     if not hours or not set_at or user.has_usable_password():
