@@ -204,6 +204,9 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "OAM Platform API",
     "DESCRIPTION": "Travel, commerce & lifestyle super-app backend.",
     "VERSION": "0.1.0",
+    # The full API map is for O.A.M developers: staff-only outside local DEBUG.
+    "SERVE_PERMISSIONS": (["rest_framework.permissions.AllowAny"] if DEBUG
+                          else ["rest_framework.permissions.IsAdminUser"]),
 }
 
 # --------------------------------------------------------------------------
@@ -518,8 +521,14 @@ if _SEC_REDIS:
                           "LOCATION": _SEC_REDIS, "KEY_PREFIX": "oam"}}
 
 # Brute-force limits for the public auth endpoints (see apps/accounts/throttles.py).
+# Every endpoint also gets a generous baseline (anon per IP, user per account);
+# views with their own throttle_classes use those instead.
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
     "DEFAULT_THROTTLE_RATES": {
         **REST_FRAMEWORK.get("DEFAULT_THROTTLE_RATES", {}),
         "auth_login": env("THROTTLE_AUTH_LOGIN", default="10/min"),           # per IP
@@ -536,6 +545,8 @@ REST_FRAMEWORK = {
         # Signed-out marketplace browsing, per IP.
         "guest_browse": env("THROTTLE_GUEST_BROWSE", default="120/min"),
         "pin_reset": "5/hour",
+        "anon": env("THROTTLE_ANON", default="300/min"),
+        "user": env("THROTTLE_USER", default="600/min"),
     },
 }
 
@@ -572,6 +583,9 @@ DELIVERIES_PAYMENT_GATEWAY = env("DELIVERIES_PAYMENT_GATEWAY", default="flutterw
 DELIVERIES_CRON_SECRET = env("DELIVERIES_CRON_SECRET", default="")
 
 # Flat OAM service fee added on top of these bills (NGN). Airtime/data have none.
+# Path of the Django admin (keep the trailing slash).
+ADMIN_URL = env("ADMIN_URL", default="admin/")
+
 # Marketplace: days a listing stays up before its seller must renew it.
 MARKETPLACE_LISTING_DAYS = env.int("MARKETPLACE_LISTING_DAYS", default=90)
 

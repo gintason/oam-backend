@@ -42,3 +42,10 @@ htmlcov/
 
 # Node (if you add a JS frontend in this repo)
 node_modules/
+
+# Whole-codebase dumps and stray tokens (never commit)
+repomix-*.xml
+repomix-output.xml
+*-bundle.md
+.token
+*.token
