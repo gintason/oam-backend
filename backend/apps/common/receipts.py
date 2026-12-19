@@ -9,16 +9,22 @@ from decimal import Decimal
 
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 
 def _name(user) -> str:
     n = f"{getattr(user, 'first_name', '') or ''} {getattr(user, 'last_name', '') or ''}".strip()
-    return n or getattr(user, "email", "") or "OAM User"
+    return n or "OAM User"          # receipts are shareable links: never show an email
+
+
+class ReceiptThrottle(AnonRateThrottle):
+    scope = "guest_browse"
 
 
 class PublicReceiptView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ReceiptThrottle]
 
     def get(self, request, reference: str):
         reference = (reference or "").strip()
@@ -58,7 +64,7 @@ class PublicReceiptView(APIView):
                     "currency": "NGN",
                     "date": w.created_at.isoformat(),
                     "recipient_name": w.account_name or "Bank account",
-                    "recipient_sub": f"{w.bank_name or 'Bank'} · {w.account_number}",
+                    "recipient_sub": f"{w.bank_name or 'Bank'} · ****{str(w.account_number or '')[-4:]}",
                     "sender_name": _name(w.user),
                     "sender_sub": "OAM Wallet",
                     "note": "",

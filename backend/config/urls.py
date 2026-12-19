@@ -6,7 +6,9 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    # Django admin. Set ADMIN_URL (e.g. "oam-staff-7f3k/") on Render to move it off
+    # the well-known /admin/ path that bots hammer.
+    path(getattr(settings, "ADMIN_URL", "admin/"), admin.site.urls),
 
     # API v1
     path("api/v1/", include("apps.common.urls")),
