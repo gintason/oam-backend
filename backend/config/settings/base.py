@@ -517,8 +517,19 @@ CELERY_TASK_ROUTES = {**CELERY_TASK_ROUTES, "jobs.*": {"queue": "default"}}
 # limits hold across every worker; per-process memory otherwise.
 _SEC_REDIS = env("REDIS_URL", default="")
 if _SEC_REDIS:
-    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache",
-                          "LOCATION": _SEC_REDIS, "KEY_PREFIX": "oam"}}
+    # Shared, capped connection pool + in-memory fallback (apps/common/cache.py):
+    # Redis being full or down must never break logins or payments.
+    CACHES = {"default": {
+        "BACKEND": "apps.common.cache.ResilientRedisCache",
+        "LOCATION": _SEC_REDIS, "KEY_PREFIX": "oam",
+        "OPTIONS": {
+            "pool_class": "redis.BlockingConnectionPool",
+            "max_connections": env.int("CACHE_REDIS_MAX_CONNECTIONS", default=10),
+            "timeout": 2,                 # seconds to wait for a free pooled connection
+            "socket_connect_timeout": 2,
+            "socket_timeout": 2,
+        },
+    }}
 
 # Brute-force limits for the public auth endpoints (see apps/accounts/throttles.py).
 # Every endpoint also gets a generous baseline (anon per IP, user per account);
