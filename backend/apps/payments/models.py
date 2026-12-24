@@ -90,3 +90,21 @@ class WebhookEvent(TimeStampedModel):
 
     def __str__(self):
         return f"{self.provider}:{self.event_type} [{self.status}]"
+
+
+class VirtualAccount(TimeStampedModel):
+    """A customer's permanent O.A.M account number (Flutterwave static virtual account).
+    Transfers into it are credited to the customer's NGN wallet. The BVN used to
+    create it is never stored."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                related_name="virtual_account")
+    provider = models.CharField(max_length=40, default="flutterwave")
+    account_number = models.CharField(max_length=20)
+    bank_name = models.CharField(max_length=120, blank=True)
+    account_name = models.CharField(max_length=160, blank=True)
+    tx_ref = models.CharField(max_length=80, unique=True)          # Flutterwave tags every transfer with it
+    provider_reference = models.CharField(max_length=120, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"{self.user_id} {self.bank_name} {self.account_number}"

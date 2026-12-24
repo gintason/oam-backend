@@ -116,6 +116,28 @@ class FlutterwaveGateway(PaymentGateway):
             raw=data,
         )
 
+    # ---------------- permanent (static) virtual accounts ----------------
+    def create_static_account(self, *, email, bvn, tx_ref, firstname, lastname, phonenumber="", narration=""):
+        """A permanent NGN account number for one customer (BVN required by the CBN)."""
+        body = {"email": email, "is_permanent": True, "bvn": bvn, "tx_ref": tx_ref,
+                "firstname": firstname, "lastname": lastname,
+                "narration": narration or f"{firstname} {lastname}".strip()}
+        if phonenumber:
+            body["phonenumber"] = phonenumber
+        data = self.post("/virtual-account-numbers", json=body)
+        return data.get("data") or {}
+
+    def verify_transaction(self, transaction_id):
+        """Flutterwave's own record of one incoming payment (by its numeric id)."""
+        data = self.get(f"/transactions/{transaction_id}/verify")
+        return data.get("data") or {}
+
+    def list_transactions(self, *, date_from, date_to, page=1, status="successful"):
+        """Recent transactions (YYYY-MM-DD dates), for the missed-webhook safety net."""
+        data = self.get("/transactions", params={"from": date_from, "to": date_to, "page": page,
+                                                  "status": status})
+        return data.get("data") or [], (data.get("meta") or {}).get("page_info") or {}
+
     def verify_webhook(self, payload, headers):
         expected = str(self.config.get("secret_hash", ""))
         got = str((headers or {}).get("verif-hash", ""))

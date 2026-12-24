@@ -161,7 +161,10 @@ class ProcessQueueView(APIView):
         stats = WithdrawalService.process_queue()
         from apps.payments.services import reconcile_pending_funding
         funding = reconcile_pending_funding()       # top-ups paid but not yet credited
-        return Response({"status": "ok", **stats, "synced": synced, "funding": funding})
+        from apps.payments.virtual_accounts import sweep as va_sweep
+        accounts = va_sweep()                       # transfers to personal account numbers
+        return Response({"status": "ok", **stats, "synced": synced, "funding": funding,
+                         "account_numbers": accounts})
 
     get = post   # simple pingers often only do GET
 

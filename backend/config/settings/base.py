@@ -594,6 +594,13 @@ DELIVERIES_PAYMENT_GATEWAY = env("DELIVERIES_PAYMENT_GATEWAY", default="flutterw
 DELIVERIES_CRON_SECRET = env("DELIVERIES_CRON_SECRET", default="")
 
 # Flat OAM service fee added on top of these bills (NGN). Airtime/data have none.
+# Personal O.A.M account numbers (Flutterwave permanent virtual accounts).
+# Leave off until Flutterwave has enabled the product on the O.A.M account.
+VIRTUAL_ACCOUNTS_ENABLED = env.bool("VIRTUAL_ACCOUNTS_ENABLED", default=False)
+# Optional O.A.M fee on each incoming transfer: percent, capped in naira (0 = free).
+VIRTUAL_ACCOUNT_FEE_PCT = env.float("VIRTUAL_ACCOUNT_FEE_PCT", default=0)
+VIRTUAL_ACCOUNT_FEE_CAP = env.float("VIRTUAL_ACCOUNT_FEE_CAP", default=0)
+
 # Path of the Django admin (keep the trailing slash).
 ADMIN_URL = env("ADMIN_URL", default="admin/")
 

@@ -117,6 +117,19 @@ class FlutterwaveWebhookView(APIView):
             except Exception:
                 import logging
                 logging.getLogger(__name__).exception("flutterwave transfer webhook handling failed")
+        vdata = event.raw_payload.get("data", {}) or {}
+        if (event.signature_valid and str(event.event_type or "") == "charge.completed"
+                and str(vdata.get("tx_ref") or "").startswith("VA-")):
+            # Transfer into a customer's O.A.M account number: verified with
+            # Flutterwave by its id, credited once.
+            try:
+                from .virtual_accounts import credit_transfer
+                credit_transfer(vdata.get("id"))
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("virtual account webhook failed")
+            WebhookService.mark_processed(event)
+            return Response({"status": "ok"}, status=status.HTTP_200_OK)
         if should_process:
             data = event.raw_payload.get("data", {}) or {}
             ref = data.get("tx_ref") or data.get("reference") or ""
@@ -165,3 +178,31 @@ class DevSimulateSuccessView(APIView):
         txn = FundingService.settle(reference, verified_status=TxnStatus.SUCCESS,
                                     raw={"simulated": True})
         return Response(ServiceTransactionSerializer(txn).data)
+
+
+class AccountNumberView(APIView):
+    """GET  /payments/account-number/  -> {"enabled": bool, "account": {...} | null}
+    POST /payments/account-number/ {"bvn": "..."} -> create the customer's permanent account."""
+    permission_classes = [IsAuthenticated, IsVerified]
+    throttle_classes = [MoneyThrottle]
+
+    @staticmethod
+    def _out(va):
+        if va is None:
+            return None
+        return {"account_number": va.account_number, "bank_name": va.bank_name,
+                "account_name": va.account_name, "created_at": va.created_at}
+
+    def get(self, request):
+        from .models import VirtualAccount
+        from .virtual_accounts import enabled
+        va = VirtualAccount.objects.filter(user=request.user, is_active=True).first()
+        return Response({"enabled": enabled(), "account": self._out(va)})
+
+    def post(self, request):
+        from .virtual_accounts import VirtualAccountError, get_or_create
+        try:
+            va = get_or_create(request.user, (request.data or {}).get("bvn", ""))
+        except VirtualAccountError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"enabled": True, "account": self._out(va)}, status=status.HTTP_201_CREATED)
