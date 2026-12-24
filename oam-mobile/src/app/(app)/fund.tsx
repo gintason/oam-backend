@@ -11,6 +11,7 @@ import { naira } from "@/shared/lib/format";
 import { useAuthStore } from "@/features/auth";
 import { PaystackModal } from "@/features/bills";
 import { paymentsApi, type FundVerify } from "@/features/wallet/api/payments-api";
+import { AccountNumberCard } from "@/features/wallet/ui/AccountNumberCard";
 import { useTranslation } from "react-i18next";
 
 const QUICK = [1000, 2000, 5000, 10000, 20000];
@@ -125,6 +126,8 @@ export default function Fund() {
           </View>
           <View><Text variant="heading">{t("fund.title")}</Text><Text variant="caption" color="muted">{t("fund.subtitle")}</Text></View>
         </View>
+
+        <AccountNumberCard />
 
         <View style={{ borderRadius: 20, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.paper, padding: 16 }}>
           {error ? <View style={{ marginBottom: 14, borderRadius: 12, borderWidth: 1, borderColor: "rgba(159,18,57,0.3)", backgroundColor: "rgba(159,18,57,0.05)", paddingHorizontal: 12, paddingVertical: 10 }}><Text variant="caption" color="danger">{error}</Text></View> : null}

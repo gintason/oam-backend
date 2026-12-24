@@ -19,7 +19,15 @@ export type FundVerify = {
   updated_at: string;
 };
 
+export type PersonalAccount = { account_number: string; bank_name: string; account_name: string };
+
 export const paymentsApi = {
+  /** The customer's permanent O.A.M account number (null until created). */
+  getAccountNumber: () =>
+    api.get<{ enabled: boolean; account: PersonalAccount | null }>("/payments/account-number/").then((r) => r.data),
+  createAccountNumber: (bvn: string) =>
+    api.post<{ enabled: boolean; account: PersonalAccount }>("/payments/account-number/", { bvn }).then((r) => r.data),
+
   fundInit: (input: { amount: number | string; currency?: string; callback_url?: string }) =>
     api
       .post<FundInit>("/payments/fund/", { currency: "NGN", ...input })

@@ -387,7 +387,10 @@ class WebhookService:
         # We always initialise Flutterwave with our own tx_ref (== internal
         # reference), so either shape resolves to the same value.
         reference = data.get("reference") or data.get("tx_ref") or ""
-        external_id = f"{event_type}:{reference}" or str(uuid.uuid4())
+        # Permanent account numbers reuse one tx_ref for every transfer, so the
+        # gateway's own transaction id is part of the key.
+        txn_id = str(data.get("id") or "")
+        external_id = f"{event_type}:{reference}" + (f":{txn_id}" if txn_id else "")
 
         event, created = WebhookEvent.objects.get_or_create(
             provider=provider, external_id=external_id,

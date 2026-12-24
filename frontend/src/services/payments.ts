@@ -25,7 +25,19 @@ export type FundVerifyResponse = {
   updated_at: string;
 };
 
+export type PersonalAccount = { account_number: string; bank_name: string; account_name: string };
+
 export const paymentsApi = {
+  /** The customer's permanent O.A.M account number (null until created). */
+  async getAccountNumber(): Promise<{ enabled: boolean; account: PersonalAccount | null }> {
+    const { data } = await api.get<{ enabled: boolean; account: PersonalAccount | null }>("/payments/account-number/");
+    return data;
+  },
+  async createAccountNumber(bvn: string): Promise<{ enabled: boolean; account: PersonalAccount }> {
+    const { data } = await api.post<{ enabled: boolean; account: PersonalAccount }>("/payments/account-number/", { bvn });
+    return data;
+  },
+
   async fundInit(input: { amount: number | string; currency?: string }): Promise<FundInitResponse> {
     const { data } = await api.post<FundInitResponse>("/payments/fund/", {
       amount: input.amount,

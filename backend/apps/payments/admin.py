@@ -18,3 +18,15 @@ class WebhookEventAdmin(admin.ModelAdmin):
     list_filter = ("provider", "status", "signature_valid")
     search_fields = ("external_id",)
     readonly_fields = [f.name for f in WebhookEvent._meta.fields]
+
+
+from .models import VirtualAccount  # noqa: E402
+
+
+@admin.register(VirtualAccount)
+class VirtualAccountAdmin(admin.ModelAdmin):
+    list_display = ("account_number", "bank_name", "account_name", "user", "is_active", "created_at")
+    search_fields = ("account_number", "account_name", "user__email", "tx_ref")
+    list_filter = ("bank_name", "is_active")
+    readonly_fields = ("user", "provider", "account_number", "bank_name", "account_name", "tx_ref",
+                       "provider_reference", "created_at", "updated_at")
