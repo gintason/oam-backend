@@ -5,6 +5,7 @@ import { ArrowLeft, CreditCard, ShieldCheck } from "lucide-react";
 import AppHeader from "../../components/AppHeader";
 import { useAuth } from "../../auth/AuthContext";
 import { paymentsApi } from "../../services/payments";
+import AccountNumberCard from "../../components/AccountNumberCard";
 import { apiErrorMessage } from "../../lib/api";
 import { useTranslation } from "react-i18next";
 
@@ -71,6 +72,8 @@ export default function FundWallet() {
             <p className="text-[13px] text-muted">{t("fund.subtitle")}</p>
           </div>
         </div>
+
+        <AccountNumberCard />
 
         <form onSubmit={submit} className="rounded-2xl border border-hairline bg-paper p-5">
           {error && (
