@@ -111,3 +111,19 @@ class ConcurrentWithdrawTests(TransactionTestCase):
         self.assertEqual(results.count("ok"), 1, results)
         self.assertEqual(len(fake.sent), 1)
         self.assertEqual(bal(u), Decimal("975"))
+
+
+class SenderTraceTests(TestCase):
+    def test_lists_who_sent_the_money(self):
+        from apps.wallet.transfer import TransferService
+        boss, _ = make_user("boss@oam.test", "60000")
+        u, b = make_user("kid@oam.test", "0.01")
+        TransferService.send(sender=boss, identifier="kid@oam.test", amount=Decimal("50000"), note="salary")
+        with mock.patch("apps.payouts.services.ProviderFactory.get", return_value=FakeFlutterwave(Decimal("9e6"))):
+            WithdrawalService.withdraw(user=u, bank_account=b, amount=Decimal("20000"))
+        s = StringIO()
+        call_command("withdraw_watch", stdout=s)
+        out = s.getvalue()
+        self.assertIn("WHO SENT THESE PEOPLE MONEY", out)
+        self.assertIn("boss@oam.test", out)
+        self.assertIn('"salary"', out)

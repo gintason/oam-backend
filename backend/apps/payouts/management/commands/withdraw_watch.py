@@ -114,6 +114,7 @@ class Command(BaseCommand):
             out("  FLAGS: " + ("; ".join(dict.fromkeys(flags)) if flags else "none, looks normal"))
 
         out("=" * 72)
+        self.senders([t[0] for t in totals.values()])
         self.check_refunds(orders)
         self.check_balances()
         if all_sources:
@@ -155,3 +156,47 @@ class Command(BaseCommand):
                 out(f"  <-- WALLET PROBLEM {w.user.email or w.user.phone} {w.currency}: "
                     f"shown {money(w.cached_balance)} ledger {money(ledger)}")
         out(f"\nWALLET CHECK: {'all wallets correct, none below zero' if not problems else f'{problems} problem(s) above'}")
+
+    def senders(self, users):
+        """Who sent these people money inside O.A.M, and where the senders' money came from."""
+        from apps.wallet.transfer import WalletTransfer
+        out = self.stdout.write
+        rows = (WalletTransfer.objects.filter(recipient__in=users)
+                .select_related("sender", "recipient").order_by("created_at"))
+        by_sender = {}
+        for t in rows:
+            g = by_sender.setdefault(t.sender_id, {"u": t.sender, "total": Decimal("0"), "items": []})
+            g["total"] += t.amount
+            g["items"].append(t)
+        out(f"\nWHO SENT THESE PEOPLE MONEY (O.A.M wallet-to-wallet transfers, all time):")
+        if not by_sender:
+            out("  nobody")
+            return
+        for g in sorted(by_sender.values(), key=lambda g: -g["total"]):
+            u = g["u"]
+            name = f"{u.first_name} {u.last_name}".strip() or "-"
+            role = " [STAFF/ADMIN]" if (u.is_staff or u.is_superuser) else ""
+            everyone = (WalletTransfer.objects.filter(sender=u).aggregate(s=Sum("amount"))["s"] or 0)
+            people = WalletTransfer.objects.filter(sender=u).values("recipient").distinct().count()
+            out("-" * 72)
+            out(f"{u.email or u.phone} ({name}){role}  joined {u.date_joined:%d %b %Y}")
+            out(f"  sent {money(g['total'])} to the people above; {money(everyone)} to "
+                f"{people} people in total")
+            for t in g["items"][-12:]:
+                r = t.recipient
+                note = f'  "{t.note[:40]}"' if t.note else ""
+                out(f"    {t.created_at:%d %b %H:%M}  {money(t.amount):>10} -> {r.email or r.phone}{note}")
+            w = Wallet.objects.filter(user=u, currency="NGN").first()
+            if w:
+                groups = {}
+                for p in (LedgerPosting.objects.filter(account=w.account, direction="credit")
+                          .select_related("journal")):
+                    d = p.journal.description or ""
+                    label = source_of(d)
+                    if label == "OTHER (check)":
+                        label = "other: " + " ".join(x for x in d.split() if not any(c.isdigit() for c in x))[:40]
+                    groups[label] = groups.get(label, Decimal("0")) + p.amount
+                out(f"  where the SENDER's money came from (all time):")
+                for label, amt in sorted(groups.items(), key=lambda kv: -kv[1])[:8]:
+                    out(f"    {money(amt):>12}  {label}")
+                out(f"  sender balance now {money(w.cached_balance)}")
