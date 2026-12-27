@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from apps.payouts.models import WithdrawalOrder
 from apps.wallet.models import LedgerPosting, Wallet
+from apps.wallet.services import WalletService
 
 User = get_user_model()
 PAID = ("success", "processing", "pending", "queued")
@@ -113,9 +114,44 @@ class Command(BaseCommand):
             out("  FLAGS: " + ("; ".join(dict.fromkeys(flags)) if flags else "none, looks normal"))
 
         out("=" * 72)
+        self.check_refunds(orders)
+        self.check_balances()
         if all_sources:
             out("\nWhere these people's money came from, combined:")
             for label, amt in sorted(all_sources.items(), key=lambda kv: -kv[1]):
                 out(f"  {money(amt):>12}  {label}")
         out("\nOne person in detail:  python manage.py bill_watch --user <email>")
         out("Block someone:         python manage.py bill_watch --freeze <email>\n")
+
+    def check_refunds(self, orders):
+        """A withdrawal we refunded to the wallet, that Flutterwave says it actually paid."""
+        out = self.stdout.write
+        refunded = [w for w in orders if w.status in ("failed", "reversed", "cancelled")]
+        out(f"\nREFUNDED withdrawals in this period: {len(refunded)}")
+        bad = 0
+        for w in refunded:
+            if not w.provider_reference:
+                continue                       # the gateway never accepted it: nothing was sent
+            try:
+                from integrations.base import ProviderFactory
+                st = ProviderFactory.get("payouts", w.provider or None).fetch_transfer_status(
+                    w.provider_reference)
+            except Exception:
+                st = None
+            if st in ("success", "successful"):
+                bad += 1
+                out(f"  <-- PAID AND REFUNDED: {w.reference} {money(w.amount)} "
+                    f"{w.user.email or w.user.phone}")
+        out("  none paid twice" if not bad else f"  {bad} withdrawal(s) were paid AND refunded!")
+
+    def check_balances(self):
+        """Every wallet's shown balance must equal its ledger, and none may be below zero."""
+        out = self.stdout.write
+        problems = 0
+        for w in Wallet.objects.select_related("account", "user"):
+            ledger = WalletService.account_balance(w.account)
+            if w.cached_balance < 0 or ledger < 0 or ledger != w.cached_balance:
+                problems += 1
+                out(f"  <-- WALLET PROBLEM {w.user.email or w.user.phone} {w.currency}: "
+                    f"shown {money(w.cached_balance)} ledger {money(ledger)}")
+        out(f"\nWALLET CHECK: {'all wallets correct, none below zero' if not problems else f'{problems} problem(s) above'}")
