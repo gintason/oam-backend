@@ -1,0 +1,121 @@
+"""
+Who withdrew money to a bank recently, and where that money came from.
+
+Run (Render shell):
+    python manage.py withdraw_watch              # last 7 days
+    python manage.py withdraw_watch --days 14
+
+Read-only. For one person's full money trail:
+    python manage.py bill_watch --user someone@mail.com
+"""
+from datetime import timedelta
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.core.management.base import BaseCommand
+from django.db.models import Sum
+from django.utils import timezone
+
+from apps.payouts.models import WithdrawalOrder
+from apps.wallet.models import LedgerPosting, Wallet
+
+User = get_user_model()
+PAID = ("success", "processing", "pending", "queued")
+
+# Where money in a wallet can come from, by the journal description.
+SOURCES = (
+    ("Card / bank funding", ("wallet funding", "bank transfer to your o.a.m")),
+    ("Gift card sales", ("gift card sale",)),
+    ("From other O.A.M users", ("transfer from",)),
+    ("Refunds (money given back)", ("refund", "release")),
+    ("Referral commission", ("referral",)),
+    ("Delivery / rider earnings", ("delivery", "rider")),
+)
+
+
+def money(v) -> str:
+    return f"₦{Decimal(v or 0):,.0f}"
+
+
+def source_of(desc: str) -> str:
+    d = (desc or "").lower()
+    for label, keys in SOURCES:
+        if any(k in d for k in keys):
+            return label
+    return "OTHER (check)"
+
+
+def name_matches(user, account_name: str) -> bool:
+    mine = {w.lower() for w in f"{user.first_name} {user.last_name}".split() if len(w) > 2}
+    theirs = {w.lower().strip(",.") for w in (account_name or "").split()}
+    return not mine or bool(mine & theirs)
+
+
+class Command(BaseCommand):
+    help = "List recent bank withdrawals per person and where their money came from."
+
+    def add_arguments(self, p):
+        p.add_argument("--days", type=int, default=7)
+
+    def handle(self, *a, days, **o):
+        out = self.stdout.write
+        since = timezone.now() - timedelta(days=days)
+        orders = (WithdrawalOrder.objects.filter(created_at__gte=since)
+                  .select_related("user", "bank_account").order_by("-created_at"))
+
+        sent = orders.filter(status__in=PAID).aggregate(s=Sum("amount"))["s"] or 0
+        out(f"\nWITHDRAWALS, last {days} days: {orders.count()} requests, "
+            f"{money(sent)} sent or on the way\n")
+
+        totals = {}
+        for w in orders:
+            t = totals.setdefault(w.user_id, [w.user, Decimal("0"), []])
+            if w.status in PAID:
+                t[1] += w.amount
+            t[2].append(w)
+
+        all_sources = {}
+        for user, total, items in sorted(totals.values(), key=lambda t: -t[1]):
+            flags = []
+            age = (timezone.now() - user.date_joined).days
+            if age < 14:
+                flags.append(f"new account ({age} days old)")
+            name = f"{user.first_name} {user.last_name}".strip() or "-"
+            out("=" * 72)
+            out(f"{user.email or user.phone}  ({name})  joined {user.date_joined:%d %b %Y}"
+                f"  active={user.is_active}")
+            out(f"  withdrew {money(total)} in {len(items)} request(s):")
+            for w in items:
+                b = w.bank_account
+                acct = f"{b.bank_name[:18]} ****{b.account_number[-4:]} {b.account_name[:28]}"
+                if not name_matches(user, b.account_name):
+                    acct += "  <-- not their name"
+                    flags.append("paid to someone else's bank account")
+                out(f"    {w.created_at:%d %b %H:%M}  {money(w.amount):>10}  {w.status:<10} {acct}")
+
+            wallet = Wallet.objects.filter(user=user, currency="NGN").first()
+            if wallet:
+                groups = {}
+                for p in (LedgerPosting.objects.filter(account=wallet.account, direction="credit")
+                          .select_related("journal")):
+                    label = source_of(p.journal.description)
+                    groups[label] = groups.get(label, Decimal("0")) + p.amount
+                    all_sources[label] = all_sources.get(label, Decimal("0")) + p.amount
+                out(f"  money that came INTO their wallet (all time):")
+                for label, amt in sorted(groups.items(), key=lambda kv: -kv[1]):
+                    out(f"    {money(amt):>12}  {label}")
+                out(f"  balance now {money(wallet.cached_balance)}")
+                if groups.get("OTHER (check)"):
+                    flags.append("money from an unusual source")
+                real = groups.get("Card / bank funding", 0) + groups.get("Gift card sales", 0)
+                if groups.get("From other O.A.M users", 0) > real:
+                    flags.append("mostly received from other users")
+            out("  FLAGS: " + ("; ".join(dict.fromkeys(flags)) if flags else "none, looks normal"))
+
+        out("=" * 72)
+        if all_sources:
+            out("\nWhere these people's money came from, combined:")
+            for label, amt in sorted(all_sources.items(), key=lambda kv: -kv[1]):
+                out(f"  {money(amt):>12}  {label}")
+        out("\nOne person in detail:  python manage.py bill_watch --user <email>")
+        out("Block someone:         python manage.py bill_watch --freeze <email>\n")
